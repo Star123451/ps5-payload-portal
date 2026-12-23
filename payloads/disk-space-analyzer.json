@@ -1,0 +1,17 @@
+{
+  "id": "disk-space-analyzer",
+  "name": "Disk Space Analyzer",
+  "description": "Shows what is using storage, by folder, game and file.",
+  "category": "files",
+  "source": "https://github.com/igorwojda/ps5-disk-space-analyzer",
+  "license": "GPL-3.0",
+  "asset": "disk-space-analyzer-v[\\d.]+\\.elf",
+  "webPort": 8833,
+  "release": {
+    "version": "v1.6.2",
+    "url": "https://github.com/igorwojda/ps5-disk-space-analyzer/releases/download/v1.6.2/disk-space-analyzer-v1.6.2.elf",
+    "size": 11694896,
+    "sha256": "06d94faabf2bebde1b6fd4733ecdb2cdca488717228a92a9b70f09acd6a906fc"
+  },
+  "firmware": []
+}

@@ -1,0 +1,16 @@
+{
+  "id": "ftpsrv",
+  "name": "FTP Server",
+  "description": "FTP access to the console on port 2121.",
+  "category": "networking",
+  "source": "https://github.com/ps5-payload-dev/ftpsrv",
+  "license": "GPL-3.0",
+  "asset": "ftpsrv-ps5\\.elf",
+  "release": {
+    "version": "v0.23",
+    "url": "https://github.com/ps5-payload-dev/ftpsrv/releases/download/v0.23/ftpsrv-ps5.elf",
+    "size": 192728,
+    "sha256": "93a20d6279e41af4a3d7c5d19edfa7954711a30e6dee921f7a33f3e447ef2ab9"
+  },
+  "firmware": []
+}

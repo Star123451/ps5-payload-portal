@@ -1,0 +1,17 @@
+{
+  "id": "pkg-manager",
+  "name": "PKG Manager",
+  "description": "Browse and install packages from USB, disc or a network share.",
+  "category": "games",
+  "source": "https://github.com/itsPLK/ps5-pkg-manager",
+  "license": "GPL-3.0",
+  "asset": "pkg-manager_v[\\d.]+\\.elf",
+  "webPort": 8844,
+  "release": {
+    "version": "v1.5.1",
+    "url": "https://github.com/itsPLK/ps5-pkg-manager/releases/download/v1.5.1/pkg-manager_v1.5.1.elf",
+    "size": 1988168,
+    "sha256": "82e3548edcc41419b644482cccaef65689334fc0315dc20247f48b90bf182dca"
+  },
+  "firmware": []
+}

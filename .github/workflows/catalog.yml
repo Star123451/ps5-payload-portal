@@ -1,0 +1,21 @@
+name: catalog
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - run: bun tools/catalog.ts check
+      # Fails if any published release no longer matches its pinned hash.
+      - run: bun tools/catalog.ts build dist

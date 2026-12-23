@@ -1,0 +1,17 @@
+{
+  "id": "aniketoshen",
+  "name": "AniketosHEN",
+  "description": "Homebrew enabler and system toolbox, forked from OnionHEN.",
+  "category": "system",
+  "source": "https://github.com/Andrew-dll/AniketosHEN_2.0",
+  "license": "GPL-3.0",
+  "asset": "AniketosHEN\\.elf",
+  "notes": "Includes its own kstuff and services. Its README lists 14.00 to 14.23 with kstuff disabled.",
+  "release": {
+    "version": "v2.1.2",
+    "url": "https://github.com/Andrew-dll/AniketosHEN_2.0/releases/download/v2.1.2/AniketosHEN.elf",
+    "size": 8216584,
+    "sha256": "03e708977473f1577309f2b1cdb701deda36816498a73c4414a37ee61c701ea1"
+  },
+  "firmware": []
+}

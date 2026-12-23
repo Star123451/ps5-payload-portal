@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Payload portal spike</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.4rem; }
+  h2 { font-size: 1.05rem; margin: 1.5rem 0 .5rem; }
+  input, button { font: inherit; padding: .45rem .8rem; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  #log { min-height: 14rem; padding: .8rem; border: 1px solid; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 monospace; }
+  .note { opacity: .75; font-size: .9rem; }
+  .on-console .remote, body:not(.on-console) .local { display: none; }
+  .on-console { font-size: 20px; }
+  .candidate { padding: .8rem 0; border-top: 1px solid; }
+  .candidate p { margin: 0 0 .5rem; }
+  button[aria-pressed="true"] { outline: 3px solid; font-weight: bold; }
+  .on-console button { padding: .8rem 1.2rem; }
+  button:focus-visible { outline: 4px solid; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<h1>Payload portal spike</h1>
+<p class="note">The test payloads only check their own data and print a few lines. They change nothing on the console and exit after about 3 seconds.</p>
+
+<p class="local"><strong>Running on this PS5.</strong> <span id="protocol"></span></p>
+<div class="row">
+  <label class="remote" for="ip">PS5 IP</label>
+  <input class="remote" id="ip" inputmode="decimal" autocomplete="off" placeholder="192.168.1.50">
+  <button id="test">Test connection</button>
+</div>
+
+<h2>In this page</h2>
+<div class="row">
+  <button data-run="probe-small.elf">Run small</button>
+  <button data-run="probe-large.elf">Run large (21 MB)</button>
+  <button id="stop" disabled>Stop listening</button>
+</div>
+
+<h2><span class="remote">In a new tab (Firefox, Safari)</span><span class="local">Fallback: leave this page (press back to return)</span></h2>
+<div class="row">
+  <button data-tab="probe-small.elf">Open small</button>
+  <button data-tab="probe-large.elf">Open large (21 MB)</button>
+</div>
+
+<h2>Payloads to test</h2>
+<p class="note">These are real payloads that can change the console. Run one, try it, then mark it. Results are saved here and uploaded with the log, so you can leave this page and come back.</p>
+<div id="candidates"></div>
+
+<h2>Saved payloads</h2>
+<p class="note">Saves payloads on the console under /data/payload-portal after checking their SHA-256. The save test stores both test payloads, launches one from disk, then deletes the small one.</p>
+<div class="row">
+  <button id="save-test">Run save test</button>
+  <button id="list-saved">List saved</button>
+</div>
+<div id="saved"></div>
+
+<h2>Home screen icon</h2>
+<p class="note">Adds a "Payload Portal" app to the home screen that opens this page. It writes its files to /user/app/PPTL00001, and Remove deletes them again. On firmware 13.00 and later, the PS5 can only register every waiting app at once, so leftovers from other homebrew in /user/app may also appear.</p>
+<div class="row">
+  <button data-icon="install">Add icon</button>
+  <button data-icon="remove">Remove icon</button>
+</div>
+
+<h2>Log</h2>
+<div id="log" role="log"></div>
+<div class="row" style="margin-top:.5rem">
+  <button id="send">Send log</button>
+  <button id="copy" class="remote">Copy log</button>
+</div>
+<p class="note">Send log uploads the text above, including your browser version and the PS5's local IP, to this site's private storage. It replaces the previous log. The icon, saved payload and test result buttons send it automatically.</p>
+
+<script>
+var PORT = 9021;
+// Payloads stay on HTTPS even when this page has to be loaded over HTTP.
+var PAYLOAD_ORIGIN = "https://" + location.host;
+var PRIVATE_IP = /^(10\.\d{1,3}|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])|169\.254)\.\d{1,3}(\.\d{1,3})?$/;
+var $ = function (id) { return document.getElementById(id); };
+var controller = null;
+var ON_CONSOLE = /PlayStation 5/.test(navigator.userAgent);
+
+// The PS5 browser blocks HTTPS pages from calling elfldr over HTTP. The marker stops a loop if HTTP is forced back to HTTPS.
+if (ON_CONSOLE && location.protocol === "https:" && location.search.indexOf("http=1") < 0) {
+  location.replace("http://" + location.host + "/?http=1");
+}
+
+function log(text) {
+  $("log").textContent += text;
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+function note(text) {
+  log("[page " + new Date().toLocaleTimeString() + "] " + text + "\n");
+}
+
+function consoleUrl(uri) {
+  if (ON_CONSOLE) return "http://127.0.0.1:" + PORT + "/?uri=" + encodeURIComponent(uri);
+
+  var ip = $("ip").value.trim();
+  var valid = ip.split(".").length === 4 && PRIVATE_IP.test(ip) &&
+    ip.split(".").every(function (part) { return Number(part) <= 255; });
+  if (!valid) {
+    note("Enter the PS5's local IPv4 address, e.g. 192.168.1.50");
+    return null;
+  }
+  try { localStorage.setItem("ps5-ip", ip); } catch (e) {}
+  return "http://" + ip + ":" + PORT + "/?uri=" + encodeURIComponent(uri);
+}
+
+function payloadUrl(name, args) {
+  return PAYLOAD_ORIGIN + "/p/" + name + "?args=" + encodeURIComponent(args);
+}
+
+async function request(uri) {
+  var url = consoleUrl(uri);
+  if (!url || controller) return null;
+
+  controller = new AbortController();
+  $("stop").disabled = false;
+  var started = performance.now();
+  var body = "";
+  note("GET " + url);
+  try {
+    var response = await fetch(url, { targetAddressSpace: "local", cache: "no-store", signal: controller.signal });
+    note("HTTP " + response.status + " after " + Math.round(performance.now() - started) + " ms");
+    var reader = response.body.getReader();
+    var decoder = new TextDecoder();
+    for (;;) {
+      var chunk = await reader.read();
+      if (chunk.done) break;
+      var text = decoder.decode(chunk.value, { stream: true }).replace(/\0/g, "");
+      body += text;
+      log(text);
+    }
+    note("Connection closed after " + Math.round(performance.now() - started) + " ms");
+    return body;
+  } catch (error) {
+    note(error.name + ": " + error.message + " after " + Math.round(performance.now() - started) + " ms");
+    return null;
+  } finally {
+    controller = null;
+    $("stop").disabled = true;
+  }
+}
+
+$("test").onclick = async function () {
+  // A missing file makes elfldr answer with a known error without running anything.
+  var body = await request("file:/payload-portal-connection-test");
+  if (body === null) return;
+  note(body.includes("[elfldr.elf] Error reading HTTP payload")
+    ? "RESULT: elfldr found, HTTP launching supported"
+    : "RESULT: something answered, but not like elfldr");
+};
+
+document.querySelectorAll("[data-run]").forEach(function (button) {
+  button.onclick = async function () {
+    // Two words check that arguments survive both layers of URL encoding.
+    var body = await request(payloadUrl(button.dataset.run, "hello portal"));
+    if (body === null) return;
+    note("RESULT: " + (body.includes("[probe] INTACT") ? "PASS, payload ran and arrived intact"
+      : body.includes("[probe] CORRUPT") ? "FAIL, payload arrived damaged"
+      : body.includes("[elfldr.elf] Error") ? "FAIL, elfldr reported an error"
+      : "UNKNOWN, no result from the payload"));
+  };
+});
+
+document.querySelectorAll("[data-icon]").forEach(function (button) {
+  button.onclick = async function () {
+    if (controller) return;
+    var stalled = setTimeout(function () {
+      note("RESULT: STALLED, no result after 20 seconds");
+      sendLog();
+    }, 20000);
+    var body = await request(payloadUrl("icon.elf", button.dataset.icon));
+    clearTimeout(stalled);
+    if (body !== null) {
+      note("RESULT: " + (body.includes("[icon] OK") ? "PASS, check the home screen" : "FAIL, see the lines above"));
+    }
+    sendLog();
+  };
+});
+
+document.querySelectorAll("[data-tab]").forEach(function (button) {
+  button.onclick = function () {
+    var url = consoleUrl(payloadUrl(button.dataset.tab, "hello portal"));
+    if (!url) return;
+    note("Opening " + url);
+    if (ON_CONSOLE) location.href = url;
+    else window.open(url, "_blank", "noopener");
+  };
+});
+
+$("stop").onclick = function () { if (controller) controller.abort(); };
+var RESULTS_KEY = "payload-results";
+var LISTEN_MS = 10000;
+
+function testResults() {
+  try { return JSON.parse(localStorage.getItem(RESULTS_KEY)) || {}; } catch (e) { return {}; }
+}
+
+function noteResults() {
+  var results = testResults();
+  Object.keys(results).sort().forEach(function (key) { note("TESTED " + key + ": " + results[key]); });
+}
+
+function addButton(row, text, onclick) {
+  var button = document.createElement("button");
+  button.textContent = text;
+  button.onclick = onclick;
+  row.append(button);
+  return button;
+}
+
+async function runCandidate(item) {
+  if (controller) return;
+  // Servers keep their connection open for as long as they run, so stop listening after a while.
+  var timer = setTimeout(function () {
+    note("Still running after " + LISTEN_MS / 1000 + " seconds, no longer listening");
+    if (controller) controller.abort();
+  }, LISTEN_MS);
+  await request(PAYLOAD_ORIGIN + "/p/" + item.file + (item.args ? "?args=" + encodeURIComponent(item.args) : ""));
+  clearTimeout(timer);
+  sendLog();
+}
+
+async function showCandidates() {
+  var items = await (await fetch("/payloads.json", { cache: "no-store" })).json();
+  // System payloads change the most, so they are tested last.
+  items.sort(function (a, b) { return (a.category === "system") - (b.category === "system"); });
+  items.forEach(function (item) {
+    var key = item.id + "@" + item.release.version;
+    var section = document.createElement("div");
+    section.className = "candidate";
+    var text = document.createElement("p");
+    var name = document.createElement("strong");
+    name.textContent = item.name + " " + item.release.version;
+    text.append(name, " " + item.description + (item.notes ? " " + item.notes : ""));
+    var row = document.createElement("div");
+    row.className = "row";
+    addButton(row, "Run", function () { runCandidate(item); });
+    if (item.webPort) {
+      addButton(row, "Open", function () {
+        var host = ON_CONSOLE ? "127.0.0.1" : $("ip").value.trim();
+        location.href = "http://" + host + ":" + item.webPort + "/";
+      });
+    }
+    var marks = ["works", "partly", "broken"].map(function (result) {
+      return addButton(row, result[0].toUpperCase() + result.slice(1), function () {
+        var results = testResults();
+        results[key] = result;
+        try { localStorage.setItem(RESULTS_KEY, JSON.stringify(results)); } catch (e) {}
+        paint();
+        note("TESTED " + key + ": " + result);
+        sendLog();
+      });
+    });
+    function paint() {
+      var current = testResults()[key];
+      marks.forEach(function (button) { button.setAttribute("aria-pressed", String(button.textContent.toLowerCase() === current)); });
+    }
+    paint();
+    section.append(text, row);
+    $("candidates").append(section);
+  });
+}
+
+async function savedPayloads() {
+  var body = await request(payloadUrl("saver.elf", "list"));
+  if (body === null || !body.includes("[saver] OK: listed")) return null;
+  return Array.from(body.matchAll(/^\[saver\] item (\S+) (\S+) (\S+) (\d+)$/gm), function (match) {
+    return { id: match[1], version: match[2], sha256: match[3], size: Number(match[4]) };
+  });
+}
+
+function savedUrl(item, args) {
+  return "file:/data/payload-portal/payloads/" + item.id + "@" + item.version + ".elf?args=" + encodeURIComponent(args);
+}
+
+async function showSaved() {
+  var items = await savedPayloads();
+  $("saved").textContent = items === null ? "Could not list saved payloads." : items.length ? "" : "Nothing saved.";
+  (items || []).forEach(function (item) {
+    var row = document.createElement("div");
+    row.className = "row";
+    var label = document.createElement("span");
+    label.textContent = item.id + " " + item.version;
+    var launch = document.createElement("button");
+    launch.textContent = "Launch";
+    launch.onclick = async function () { await request(savedUrl(item, "from disk")); sendLog(); };
+    var remove = document.createElement("button");
+    remove.textContent = "Delete";
+    remove.onclick = async function () { await request(payloadUrl("saver.elf", "delete " + item.id)); await showSaved(); sendLog(); };
+    row.append(label, launch, remove);
+    $("saved").append(row);
+  });
+  return items;
+}
+
+$("list-saved").onclick = async function () {
+  if (controller) return;
+  var items = await showSaved();
+  note("RESULT: " + (items ? items.length + " saved" : "FAIL, could not list"));
+  sendLog();
+};
+
+$("save-test").onclick = async function () {
+  if (controller) return;
+  $("save-test").disabled = true;
+  var failures = 0;
+  function check(name, passed) {
+    if (!passed) failures++;
+    note((passed ? "PASS: " : "FAIL: ") + name);
+  }
+  function save(item, sha256) {
+    return request(payloadUrl("saver.elf", ["save", item.id, item.version, sha256, PAYLOAD_ORIGIN + "/p/" + item.file].join(" ")));
+  }
+  function matches(items, item) {
+    return !!items && items.some(function (saved) {
+      return saved.id === item.id && saved.version === item.version && saved.sha256 === item.sha256 && saved.size === item.size;
+    });
+  }
+
+  try {
+    var catalog = await (await fetch("/catalog.json", { cache: "no-store" })).json();
+    var small = catalog.find(function (item) { return item.id === "probe-small"; });
+    var large = catalog.find(function (item) { return item.id === "probe-large"; });
+
+    var body = await save(small, "0".repeat(64));
+    check("wrong hash is rejected", body !== null && body.includes("hash mismatch"));
+    for (var item of [small, large]) {
+      body = await save(item, item.sha256);
+      check("save " + item.id, body !== null && body.includes("[saver] OK: saved"));
+    }
+    var items = await savedPayloads();
+    check("both are on disk with matching hashes", matches(items, small) && matches(items, large));
+    body = await request(savedUrl(small, "from disk"));
+    check("launch from disk", body !== null && body.includes("[probe] INTACT") && body.includes("arg 1: from"));
+    body = await request(payloadUrl("saver.elf", "delete " + small.id));
+    check("delete", body !== null && body.includes("[saver] OK: deleted"));
+    items = await showSaved();
+    check("only the large one is left", !matches(items, small) && matches(items, large));
+    note("SAVE TEST RESULT: " + (failures ? failures + " FAILED" : "ALL PASSED"));
+  } catch (error) {
+    note("SAVE TEST RESULT: FAILED, " + error.message);
+  } finally {
+    $("save-test").disabled = false;
+    sendLog();
+  }
+};
+
+var sendTimer = null;
+function sendLog() {
+  // R2 rejects writes to the same file less than a second apart.
+  clearTimeout(sendTimer);
+  sendTimer = setTimeout(uploadLog, 1500);
+}
+
+async function uploadLog() {
+  try {
+    var response = await fetch("/log", { method: "POST", body: $("log").textContent });
+    note(response.ok ? "Log sent" : "Log upload failed: HTTP " + response.status);
+  } catch (error) {
+    note("Log upload failed: " + error.message);
+  }
+}
+$("send").onclick = sendLog;
+$("copy").onclick = async function () {
+  try {
+    await navigator.clipboard.writeText($("log").textContent);
+    note("Log copied");
+  } catch (e) {
+    note("Copy failed, select the log text instead");
+  }
+};
+
+try { $("ip").value = localStorage.getItem("ps5-ip") || ""; } catch (e) {}
+if (ON_CONSOLE) {
+  document.body.classList.add("on-console");
+  $("protocol").textContent = location.protocol === "http:"
+    ? "Loaded over HTTP, so launching in this page should work."
+    : "This browser forced HTTPS, so launching in this page will probably be blocked. Use the fallback.";
+}
+note(navigator.userAgent);
+note("Page loaded over " + location.protocol);
+noteResults();
+showCandidates().catch(function (error) { note("Could not load the payload list: " + error.message); });
+if (location.search.indexOf("from=icon") >= 0) note("RESULT: PASS, opened from the home screen icon");
+note("targetAddressSpace supported: " + ("targetAddressSpace" in Request.prototype));
+</script>
+</body>
+</html>

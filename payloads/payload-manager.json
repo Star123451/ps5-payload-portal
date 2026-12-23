@@ -1,0 +1,17 @@
+{
+  "id": "payload-manager",
+  "name": "Payload Manager",
+  "description": "Dashboard for managing and autoloading payloads.",
+  "category": "utilities",
+  "source": "https://github.com/itsPLK/ps5-payload-manager",
+  "license": "GPL-3.0",
+  "asset": "pldmgr_v[\\d.]+\\.elf",
+  "webPort": 8084,
+  "release": {
+    "version": "v0.6.6",
+    "url": "https://github.com/itsPLK/ps5-payload-manager/releases/download/v0.6.6/pldmgr_v0.6.6.elf",
+    "size": 2845144,
+    "sha256": "43817f3d8bc7ab7fde0d38b042b16bd5593999ffca00cbcceef0d9efde087e43"
+  },
+  "firmware": []
+}

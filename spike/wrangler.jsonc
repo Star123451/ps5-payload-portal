@@ -1,0 +1,10 @@
+{
+  "name": "payload-portal-spike",
+  "account_id": "de7947dd9d039a52e6db6c35e9898a60",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": { "directory": "./public" },
+  "r2_buckets": [{ "binding": "PAYLOADS", "bucket_name": "payload-portal-spike" }],
+  "observability": { "enabled": true }
+}

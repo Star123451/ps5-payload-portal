@@ -1,0 +1,17 @@
+{
+  "id": "websrv",
+  "name": "Homebrew Launcher",
+  "description": "Web server that browses files and launches homebrew.",
+  "category": "utilities",
+  "source": "https://github.com/ps5-payload-dev/websrv",
+  "license": "GPL-3.0",
+  "asset": "websrv-ps5\\.elf",
+  "webPort": 8080,
+  "release": {
+    "version": "v0.34",
+    "url": "https://github.com/ps5-payload-dev/websrv/releases/download/v0.34/websrv-ps5.elf",
+    "size": 1597864,
+    "sha256": "54730c867c6e1148536fdcb370e63a7762d989ea87b62488ad4caff64d43f263"
+  },
+  "firmware": []
+}

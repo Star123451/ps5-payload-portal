@@ -1,0 +1,16 @@
+{
+  "id": "shsrv",
+  "name": "Shell Server",
+  "description": "Telnet-style shell on port 2323.",
+  "category": "networking",
+  "source": "https://github.com/ps5-payload-dev/shsrv",
+  "license": "GPL-3.0",
+  "asset": "shsrv-ps5\\.elf",
+  "release": {
+    "version": "v0.20",
+    "url": "https://github.com/ps5-payload-dev/shsrv/releases/download/v0.20/shsrv-ps5.elf",
+    "size": 986184,
+    "sha256": "fa4ccb2587bb61be317df0d001f668b17ebf9b4aafad87acf691b1fb8da0bd2d"
+  },
+  "firmware": []
+}

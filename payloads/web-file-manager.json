@@ -1,0 +1,17 @@
+{
+  "id": "web-file-manager",
+  "name": "Web File Manager",
+  "description": "Browse, copy and edit files on the console from a web page.",
+  "category": "files",
+  "source": "https://github.com/owendswang/ps5-web-file-manager",
+  "license": "GPL-3.0",
+  "asset": "web-file-mgr-v[\\d.]+\\.elf",
+  "webPort": 8888,
+  "release": {
+    "version": "v1.18",
+    "url": "https://github.com/owendswang/ps5-web-file-manager/releases/download/v1.18/web-file-mgr-v1.18.elf",
+    "size": 1084968,
+    "sha256": "256cea35bffa7e3135561af3dab61e6aa258e91ecd6b6b41348e9a5f382cd9f8"
+  },
+  "firmware": []
+}
