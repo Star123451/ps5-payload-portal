@@ -102,6 +102,8 @@ export function normalize(body: unknown): MetricRow | null {
 
 function outcomeOk(event: string, outcome: string): boolean {
   if (outcome.startsWith("failed:")) return has(FAILURE_REASONS, outcome.slice("failed:".length));
+  // The page was left before the result came in.
+  if (outcome === "left") return true;
   if (has(RUN_EVENTS, event)) return has(RUN_RESULTS, outcome);
   return outcome === "finished";
 }

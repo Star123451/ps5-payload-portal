@@ -379,6 +379,28 @@ test("a payload that replaces this page while it is listened to isn't reported a
   expect(state.launched).toEqual(["server@v1"]);
 });
 
+test("a payload that opens its own page before printing anything can still be voted on", async () => {
+  pageIsUp = false;
+  let requested = false;
+  const { state, actions } = await storeWith({
+    run: () => {
+      requested = true;
+      return new Promise(() => {});
+    },
+  });
+  void actions.run(SERVER);
+  await until(() => requested);
+  expect(state.launched).toEqual([]);
+  listeners.get("pagehide")!({});
+  expect(state.launched).toEqual(["server@v1"]);
+});
+
+test("leaving when nothing is being launched remembers nothing", async () => {
+  const { state } = await storeWith({});
+  listeners.get("pagehide")!({});
+  expect(state.launched).toEqual([]);
+});
+
 /** Opens a page on a console whose loader is ready, and counts how often it is asked about the icon. */
 async function iconPage(page: "connect" | "welcome" | "browse", iconInstalled: Loader["iconInstalled"], more: Partial<Loader> = {}) {
   let asked = 0;
@@ -498,7 +520,7 @@ test("metrics name the version that was started", async () => {
   await store.context.actions.refreshSaved();
   store.context.state.catalog = [updated];
   const rows: { event: string; payload: string }[] = [];
-  const stop = trackMetrics(store, { send: (row) => rows.push(row), storage: { getItem: () => null, setItem() {} }, today: () => "2026-12-24", screen: () => "" });
+  const stop = trackMetrics(store, { send: (row) => rows.push(row), storage: { getItem: () => null, setItem() {} }, today: () => "2026-12-24", screen: () => "", onLeave: () => () => {} });
   await store.context.actions.run(fallbackItem(updated)!);
   stop();
   expect(rows.filter((row) => row.event === "run").map((row) => row.payload)).toEqual(["demo@v1"]);

@@ -43,9 +43,11 @@ function fakeStore(initial: AppState) {
 
 function harness(storageInit: Record<string, string> = {}) {
   const sent: MetricsRow[] = [];
+  const leaving = new Set<() => void>();
   const data = { ...storageInit };
   return {
     sent,
+    leave: () => leaving.forEach((fn) => fn()),
     opts: {
       send: (row: MetricsRow) => sent.push(row),
       storage: {
@@ -56,6 +58,10 @@ function harness(storageInit: Record<string, string> = {}) {
       },
       today: () => "2026-05-01",
       screen: () => "1540x700",
+      onLeave(fn: () => void) {
+        leaving.add(fn);
+        return () => leaving.delete(fn);
+      },
     },
   };
 }
@@ -177,6 +183,57 @@ test("a launch dismissed while listening counts once when its result comes in", 
   expect(h.sent.map((r) => [r.event, r.outcome])).toEqual([["run", "running"]]);
 });
 
+test("work cut off by leaving the page counts once as left, even when the page comes back and it settles", () => {
+  for (const kind of ["run", "run-saved", "save", "remove", "add-icon", "remove-icon"] as const) {
+    const h = harness();
+    const f = fakeStore(state());
+    trackMetrics(f.store, h.opts);
+    const work = op({ kind, payloadId: kind.endsWith("icon") ? null : "demo", outcome: "working" });
+    f.set(state({ operation: work }));
+    h.leave();
+    h.leave();
+    f.set(state({ operation: work }));
+    work.outcome = "finished";
+    f.set(state({ operation: work }));
+    h.leave();
+    expect(h.sent.map((r) => [r.event, r.outcome])).toEqual([[kind, "left"]]);
+  }
+});
+
+test("leaving adds nothing to an operation that was already reported", () => {
+  const h = harness();
+  const f = fakeStore(state());
+  trackMetrics(f.store, h.opts);
+  f.set(state({ operation: op({ outcome: "running", webPage: "waiting" }) }));
+  h.leave();
+  expect(h.sent.map((r) => [r.event, r.outcome])).toEqual([["run", "running"]]);
+});
+
+test("a web page still waiting when the page is left counts only if it answers after coming back", () => {
+  const h = harness();
+  const f = fakeStore(state());
+  trackMetrics(f.store, h.opts);
+  const launch = op({ outcome: "working", webPage: "waiting" });
+  f.set(state({ operation: launch }));
+  h.leave();
+  expect(h.sent.map((r) => [r.event, r.outcome])).toEqual([["run", "left"]]);
+  launch.outcome = "silent";
+  launch.webPage = "ready";
+  f.set(state({ operation: launch }));
+  h.leave();
+  expect(h.sent.map((r) => [r.event, r.outcome])).toEqual([["run", "left"], ["web-page", "ready"]]);
+});
+
+test("a dismissed launch still listening counts as left", () => {
+  const h = harness();
+  const f = fakeStore(state());
+  trackMetrics(f.store, h.opts);
+  f.set(state({ operation: op({ outcome: "working" }) }));
+  f.set(state());
+  h.leave();
+  expect(h.sent.map((r) => [r.event, r.outcome])).toEqual([["run", "left"]]);
+});
+
 test("two launches of the same payload count twice", () => {
   const h = harness();
   const f = fakeStore(state());
@@ -240,12 +297,14 @@ test("the server accepts every row the page sends", async () => {
   for (const kind of ["run", "run-saved", "save", "remove", "add-icon", "remove-icon"] as const) {
     const payloadId = kind.endsWith("icon") ? null : "demo";
     for (const outcome of outcomes) f.set(state({ saved, operation: op({ kind, payloadId, ...outcome }) }));
+    f.set(state({ saved, operation: op({ kind, payloadId, outcome: "working" }) }));
+    h.leave();
   }
   for (const kind of ["run", "run-saved"] as const) {
     f.set(state({ saved, operation: op({ kind, outcome: "running", webPage: "ready" }) }));
     f.set(state({ saved, operation: op({ kind, outcome: "silent", webPage: "no-answer" }) }));
   }
-  expect(h.sent).toHaveLength(1 + 6 * outcomes.length + 8);
+  expect(h.sent).toHaveLength(1 + 6 * (outcomes.length + 1) + 8);
   const catalog = { keys: new Set(["demo@v1"]), ids: new Set(["demo"]) };
   const refused = h.sent.filter((sent) => {
     const row = normalize(JSON.parse(JSON.stringify(sent)));

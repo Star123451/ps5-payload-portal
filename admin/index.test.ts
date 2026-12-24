@@ -311,16 +311,18 @@ describe("metrics", () => {
     seed(0, "save", { payload, outcome: "failed:hash-mismatch", n: 1 });
     seed(0, "remove", { payload, outcome: "finished", n: 9 });
     seed(0, "remove", { payload, outcome: "failed:busy", n: 1 });
-    seed(0, "run", { payload: "busy@2", outcome: "silent", n: 30 });
+    for (const [event, n] of [["run", 10], ["run-saved", 20], ["save", 2], ["remove", 3]] as const) seed(0, event, { payload, outcome: "left", n });
+    seed(0, "run", { payload: "busy@2", outcome: "silent", n: 40 });
     seed(0, "run-saved", { payload: "saved@3", outcome: "running", n: 99 });
     const body = await page("/");
     expect(body.match(/<h2>(.*?)<\/h2>/)?.[1]).toBe(USAGE);
     expect(table(body, USAGE)).toEqual([
-      ["busy@2", "30", "0", "30", "0", "–", "0", "0", "0", "0", "0", "0", "0", "0"],
-      [payload, "12", "6", "4", "2", "75%", "18", "5", "6", "7", "9", "8", "1", "9"],
-      ["saved@3", "0", "0", "0", "0", "–", "99", "99", "0", "0", "0", "0", "0", "0"],
+      ["busy@2", "40", "0", "40", "0", "–", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"],
+      [payload, "22", "6", "14", "2", "75%", "38", "5", "26", "7", "11", "8", "2", "1", "13", "9", "3", "1"],
+      ["saved@3", "0", "0", "0", "0", "–", "99", "99", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"],
     ]);
     expect(body).toContain("can be faked");
+    expect(body).toContain("Unknown: no output or page left");
     expect(body).not.toContain("<script");
   });
 
@@ -373,13 +375,14 @@ describe("metrics", () => {
     seed(0, "web-page", { payload: "ftpsrv@1.0.0", outcome: "no-answer", n: 4 });
     seed(0, "add-icon", { outcome: "finished", n: 3 });
     seed(0, "add-icon", { outcome: "failed:helper-error" });
+    seed(0, "add-icon", { outcome: "left", n: 2 });
     const body = await page("/");
     expect(table(body, "Visits by firmware and device")).toEqual([
       ["9.60", "console", "8", "6", "2", "0", "75%"],
       ["unknown", "remote", "5", "0", "0", "5", "–"],
     ]);
     expect(table(body, "Payload web pages")).toEqual([["ftpsrv@1.0.0", "9.60", "1", "4", "80%"]]);
-    expect(table(body, "Home screen icon")).toEqual([["Add icon", "3", "1"]]);
+    expect(table(body, "Home screen icon")).toEqual([["Add icon", "6", "3", "2", "1"]]);
   });
 
   test("stored and requested text is escaped", async () => {

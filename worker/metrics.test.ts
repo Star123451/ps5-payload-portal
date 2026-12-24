@@ -177,6 +177,13 @@ describe("validate", () => {
     expect(validate(row({ ...save, outcome: "silent" }), catalog)).toBe(false);
   });
 
+  test("left is an outcome of operations only", () => {
+    for (const event of ["run", "run-saved", "save", "remove"]) expect(validate(row({ ...VALID_RUN, event, outcome: "left" }), catalog)).toBe(true);
+    for (const event of ["add-icon", "remove-icon"]) expect(validate(row({ event, outcome: "left" }), catalog)).toBe(true);
+    expect(validate(row({ ...VALID_RUN, event: "web-page", outcome: "left" }), catalog)).toBe(false);
+    expect(validate(row({ outcome: "left" }), catalog)).toBe(false);
+  });
+
   test("web-page accepts only ready or no-answer", () => {
     const web = { ...VALID_RUN, event: "web-page" };
     expect(validate(row({ ...web, outcome: "ready" }), catalog)).toBe(true);

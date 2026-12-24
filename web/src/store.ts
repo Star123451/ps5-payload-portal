@@ -150,6 +150,8 @@ export function createStore(): Store {
 
   let stopListening: AbortController | null = null;
   let stopWatching: (() => void) | null = null;
+  /** Set once a launch request is out, so leaving before its outcome still counts it as launched. */
+  let rememberLaunch: (() => void) | null = null;
   /** The loader takes one request at a time, so what the user asks for waits for our own checks instead of failing as busy. */
   let background: Promise<unknown> = Promise.resolve();
   let frame = 0;
@@ -280,6 +282,8 @@ export function createStore(): Store {
     const result = await operate(kind, id, async (loader, operation) => {
       launched = operation;
       if (url) await followWebPage(operation, url, key);
+      // Some payloads open their own page within seconds, and the vote still has to be there on the way back.
+      rememberLaunch = () => markLaunched(key);
       return start(loader, {
         signal: controller.signal,
         onOutput(text) {
@@ -289,6 +293,7 @@ export function createStore(): Store {
         },
       });
     }, url !== null, started);
+    if (launched) rememberLaunch = null;
     if (stopListening === controller) stopListening = null;
     // Leaving before the request went out means nothing was launched.
     const sent = result?.ok ? heard || !controller.signal.aborted : result?.reason === "connection-lost" && heard;
@@ -506,6 +511,7 @@ export function createStore(): Store {
   // Stopping has to come before the browser cuts the connection, which would look like a console that dropped out.
   addEventListener("beforeunload", () => stopListening?.abort());
   addEventListener("pagehide", () => {
+    rememberLaunch?.();
     stopWatching?.();
     if (state.operation?.webPage === "waiting") delete state.operation.webPage;
   });

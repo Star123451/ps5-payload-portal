@@ -25,8 +25,12 @@ interface UsageRow {
   savedRunsFailed: number;
   saves: number;
   savesDone: number;
+  savesUnknown: number;
   savesFailed: number;
   deletes: number;
+  deletesDone: number;
+  deletesUnknown: number;
+  deletesFailed: number;
 }
 
 interface VisitRow {
@@ -47,7 +51,9 @@ interface WebPageRow {
 
 interface IconRow {
   event: string;
+  total: number;
   done: number;
+  unknown: number;
   failed: number;
 }
 
@@ -79,15 +85,18 @@ const sum = (condition: string) => `SUM(CASE WHEN ${condition} THEN n ELSE 0 END
 const launchSums = (event: string, name: string) => `
   ${sum(`event = '${event}'`)} AS ${name},
   ${sum(`event = '${event}' AND outcome IN ('finished', 'running')`)} AS ${name}Started,
-  ${sum(`event = '${event}' AND outcome = 'silent'`)} AS ${name}Unknown,
+  ${sum(`event = '${event}' AND outcome IN ('silent', 'left')`)} AS ${name}Unknown,
+  ${sum(`event = '${event}' AND outcome LIKE 'failed:%'`)} AS ${name}Failed`;
+
+const taskSums = (event: string, name: string) => `
+  ${sum(`event = '${event}'`)} AS ${name},
+  ${sum(`event = '${event}' AND outcome = 'finished'`)} AS ${name}Done,
+  ${sum(`event = '${event}' AND outcome = 'left'`)} AS ${name}Unknown,
   ${sum(`event = '${event}' AND outcome LIKE 'failed:%'`)} AS ${name}Failed`;
 
 const usageSql = (label: "payload" | "firmware", filter = "") => `
   SELECT ${label} AS label, ${launchSums("run", "runs")}, ${launchSums("run-saved", "savedRuns")},
-    ${sum("event = 'save'")} AS saves,
-    ${sum("event = 'save' AND outcome = 'finished'")} AS savesDone,
-    ${sum("event = 'save' AND outcome LIKE 'failed:%'")} AS savesFailed,
-    ${sum("event = 'remove' AND outcome = 'finished'")} AS deletes
+    ${taskSums("save", "saves")}, ${taskSums("remove", "deletes")}
   FROM metrics
   WHERE day BETWEEN ? AND ? AND event IN ('run', 'run-saved', 'save', 'remove') ${filter}
   GROUP BY ${label}
@@ -116,8 +125,9 @@ const WEB_PAGES_SQL = `
   LIMIT ${ROW_LIMIT}`;
 
 const ICONS_SQL = `
-  SELECT event,
+  SELECT event, SUM(n) AS total,
     ${sum("outcome = 'finished'")} AS done,
+    ${sum("outcome = 'left'")} AS unknown,
     ${sum("outcome LIKE 'failed:%'")} AS failed
   FROM metrics
   WHERE day BETWEEN ? AND ? AND event IN ('add-icon', 'remove-icon')
@@ -183,6 +193,9 @@ const EVENT_NAMES: Record<string, string> = {
   "remove-icon": "Remove icon",
 };
 
+const RUN_UNKNOWN = "Unknown: no output or page left";
+const TASK_UNKNOWN = "Unknown: page left";
+
 const NOTE = `<p class="muted">Browsers report these numbers about themselves, so they can be faked. Days are UTC. Rates need at least ${MIN_ATTEMPTS} attempts.</p>`;
 const MISSING = `<p class="warn">The metrics table doesn't exist yet. Apply worker/schema.sql to create it.</p>`;
 
@@ -215,8 +228,13 @@ function periodLinks(current: Period, payload?: string): string {
 
 function usageTable(label: string, usage: UsageRow[], renderLabel: (label: string) => string): string {
   const head =
-    `<tr><th rowspan="2">${esc(label)}</th><th colspan="5">Runs</th><th colspan="4">Runs of saved copies</th><th colspan="3">Saves</th><th rowspan="2">Deletes</th></tr>` +
-    headings("Total", "Started", "Unknown", "Failed", "Success", "Total", "Started", "Unknown", "Failed", "Total", "Saved", "Failed");
+    `<tr><th rowspan="2">${esc(label)}</th><th colspan="5">Runs</th><th colspan="4">Runs of saved copies</th><th colspan="4">Saves</th><th colspan="4">Deletes</th></tr>` +
+    headings(
+      ...["Total", "Started", RUN_UNKNOWN, "Failed", "Success"],
+      ...["Total", "Started", RUN_UNKNOWN, "Failed"],
+      ...["Total", "Saved", TASK_UNKNOWN, "Failed"],
+      ...["Total", "Deleted", TASK_UNKNOWN, "Failed"],
+    );
   return table(
     head,
     usage.map(
@@ -224,7 +242,8 @@ function usageTable(label: string, usage: UsageRow[], renderLabel: (label: strin
         `<td>${renderLabel(u.label)}</td>` +
         [u.runs, u.runsStarted, u.runsUnknown, u.runsFailed].map(cell).join("") +
         rate(u.runsStarted, u.runsStarted + u.runsFailed) +
-        [u.savedRuns, u.savedRunsStarted, u.savedRunsUnknown, u.savedRunsFailed, u.saves, u.savesDone, u.savesFailed, u.deletes].map(cell).join(""),
+        [u.savedRuns, u.savedRunsStarted, u.savedRunsUnknown, u.savedRunsFailed, u.saves, u.savesDone, u.savesUnknown, u.savesFailed].map(cell).join("") +
+        [u.deletes, u.deletesDone, u.deletesUnknown, u.deletesFailed].map(cell).join(""),
     ),
   );
 }
@@ -250,8 +269,8 @@ export function renderMetrics(metrics: Metrics | null, period: Period): string {
     ) +
     `<h2>Home screen icon</h2>` +
     table(
-      headings("Action", "Done", "Failed"),
-      icons.map((i) => [EVENT_NAMES[i.event] ?? i.event, i.done, i.failed].map(cell).join("")),
+      headings("Action", "Total", "Done", TASK_UNKNOWN, "Failed"),
+      icons.map((i) => [EVENT_NAMES[i.event] ?? i.event, i.total, i.done, i.unknown, i.failed].map(cell).join("")),
     )
   );
 }

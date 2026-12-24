@@ -20,6 +20,8 @@ export interface MetricsOptions {
   today(): string;
   /** Viewport bucket, e.g. "1540x700". */
   screen(): string;
+  /** Calls back whenever this page is being left, and returns a function that stops doing so. */
+  onLeave(fn: () => void): () => void;
 }
 
 const VISIT_KEY = "metrics-visit-day";
@@ -106,20 +108,28 @@ export function trackMetrics(store: Store, opts: MetricsOptions): () => void {
     });
   }
 
-  function report(state: AppState, op: Operation, tracked: Tracked): void {
-    if (op.outcome === "working") return;
+  function report(state: AppState, op: Operation, tracked: Tracked, leaving: boolean): void {
+    if (op.outcome === "working" && !leaving) return;
     // An unnamed payload can't be counted.
     if (op.payloadId !== null && tracked.payload === "") return;
     const row = { device: "", firmware: firmwareOf(state), payload: tracked.payload, screen: "" };
     if (!tracked.ended) {
       tracked.ended = true;
-      const outcome = outcomeOf(op);
+      const outcome = op.outcome === "working" ? "left" : outcomeOf(op);
       if (outcome !== "") opts.send({ ...row, event: op.kind, outcome });
     }
     // Only after the launch ended: the store withdraws the answer when nothing was launched.
     if (!tracked.page && (op.webPage === "ready" || op.webPage === "no-answer")) {
       tracked.page = true;
       opts.send({ ...row, event: "web-page", outcome: op.webPage });
+    }
+  }
+
+  /** Our page may never run again, so what is still going on is reported now. Coming back can't add a second report. */
+  function leave(): void {
+    for (const op of open) {
+      const tracked = known.get(op);
+      if (tracked) report(store.context.state, op, tracked, true);
     }
   }
 
@@ -132,13 +142,18 @@ export function trackMetrics(store: Store, opts: MetricsOptions): () => void {
     if (current) open.add(current);
     for (const op of open) {
       const tracked = known.get(op);
-      if (tracked) report(state, op, tracked);
+      if (tracked) report(state, op, tracked, false);
       if (op !== current && op.outcome !== "working") open.delete(op);
     }
   }
 
   check();
-  return store.subscribe(check);
+  const unsubscribe = store.subscribe(check);
+  const stopLeaving = opts.onLeave(leave);
+  return () => {
+    unsubscribe();
+    stopLeaving();
+  };
 }
 
 /** Starts tracking in the browser, unless the visitor opted out or this is a local dev server. */
@@ -162,5 +177,9 @@ export function startMetrics(store: Store): void {
     storage: { getItem: (key) => localStorage.getItem(key), setItem: (key, value) => localStorage.setItem(key, value) },
     today: () => new Date().toISOString().slice(0, 10),
     screen: () => screenBucket(innerWidth, innerHeight),
+    onLeave(fn) {
+      addEventListener("pagehide", fn);
+      return () => removeEventListener("pagehide", fn);
+    },
   });
 }
