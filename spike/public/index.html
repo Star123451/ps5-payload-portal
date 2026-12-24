@@ -54,7 +54,7 @@
 <h2>Payloads to test</h2>
 <p class="note">These are real payloads that can change the console. Run one, try it, then mark it. Results are saved here and uploaded with the log, so you can leave this page and come back.</p>
 <div class="row"><button id="web-test">Test all web pages</button></div>
-<p class="note">Starts every payload that has a web page, one at a time, and checks whether the page answers. It takes about 3 minutes. Stay on this page until it says finished.</p>
+<p class="note">Starts every payload that has a web page, one at a time, and checks whether the page answers. It takes about 3 minutes. Payload Manager comes last because it opens its own page, which ends the test. Payloads that are already running are skipped.</p>
 <div id="candidates"></div>
 
 <h2>Saved payloads</h2>
@@ -266,9 +266,16 @@ $("web-test").onclick = async function () {
   $("web-test").disabled = true;
   try {
     var items = (await (await fetch("/payloads.json", { cache: "no-store" })).json()).filter(function (item) { return item.webPort; });
+    // Payload Manager opens its own page when it starts, which ends this one.
+    items.sort(function (a, b) { return (a.id === "payload-manager") - (b.id === "payload-manager"); });
     for (var item of items) {
       var label = "WEBTEST " + item.id + " port " + item.webPort + ": ";
-      note(label + (await pageAnswers(item.webPort) ? "already answering before launch" : "not running yet"));
+      if (await pageAnswers(item.webPort)) {
+        note(label + "ALREADY RUNNING, not started again");
+        continue;
+      }
+      note(label + "not running yet");
+      await uploadLog();
       var running = request(PAYLOAD_ORIGIN + "/p/" + item.file);
       var up = await answersWithin(item.webPort, 20);
       note(label + (up === null ? "NO ANSWER within 20 s while connected" : "answers after " + up + " ms while connected"));
@@ -277,6 +284,7 @@ $("web-test").onclick = async function () {
       await running;
       await new Promise(function (resolve) { setTimeout(resolve, 3000); });
       note(label + (stillConnected ? "" : "connection had already closed; ") + (await pageAnswers(item.webPort) ? "ANSWERS" : "NO ANSWER") + " after disconnecting");
+      await uploadLog();
     }
     note("WEBTEST finished");
   } catch (error) {
@@ -489,6 +497,8 @@ $("controller-check").onclick = function () {
   }, 20000);
 };
 noteResults();
+// Leaving mid-test keeps the log on the console, so deliver it now.
+if ($("log").textContent.includes("WEBTEST")) sendLog();
 showCandidates().catch(function (error) { note("Could not load the payload list: " + error.message); });
 if (location.search.indexOf("from=icon") >= 0) note("RESULT: PASS, opened from the home screen icon");
 note("targetAddressSpace supported: " + ("targetAddressSpace" in Request.prototype));
