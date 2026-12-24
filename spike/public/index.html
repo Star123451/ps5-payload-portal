@@ -47,8 +47,14 @@
   <button data-tab="probe-large.elf">Open large (21 MB)</button>
 </div>
 
+<h2>Controller check</h2>
+<p class="note">Press Start, then each direction, Cross, Circle, Triangle, Square, L1 and R1 once, and hold Down for 2 seconds. It stops after 20 seconds and uploads the log. Whatever a button does here is only recorded.</p>
+<div class="row"><button id="controller-check">Start</button></div>
+
 <h2>Payloads to test</h2>
 <p class="note">These are real payloads that can change the console. Run one, try it, then mark it. Results are saved here and uploaded with the log, so you can leave this page and come back.</p>
+<div class="row"><button id="web-test">Test all web pages</button></div>
+<p class="note">Starts every payload that has a web page, one at a time, and checks whether the page answers. It takes about 3 minutes. Stay on this page until it says finished.</p>
 <div id="candidates"></div>
 
 <h2>Saved payloads</h2>
@@ -88,8 +94,13 @@ if (ON_CONSOLE && location.protocol === "https:" && location.search.indexOf("htt
   location.replace("http://" + location.host + "/?http=1");
 }
 
+var LOG_KEY = "portal-log";
+var MAX_KEPT_LOG = 40000;
+
 function log(text) {
   $("log").textContent += text;
+  // Opening a payload's own page leaves this one, and that is when the output matters most.
+  try { localStorage.setItem(LOG_KEY, $("log").textContent.slice(-MAX_KEPT_LOG)); } catch (e) {}
   $("log").scrollTop = $("log").scrollHeight;
 }
 
@@ -226,6 +237,55 @@ async function runCandidate(item) {
   clearTimeout(timer);
   sendLog();
 }
+
+async function pageAnswers(port) {
+  var timeout = new AbortController();
+  var timer = setTimeout(function () { timeout.abort(); }, 2000);
+  try {
+    // An opaque response is enough: it only resolves when something answered on that port.
+    await fetch("http://127.0.0.1:" + port + "/", { mode: "no-cors", cache: "no-store", signal: timeout.signal });
+    return true;
+  } catch (error) {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function answersWithin(port, seconds) {
+  var began = performance.now();
+  while (performance.now() - began < seconds * 1000) {
+    if (await pageAnswers(port)) return Math.round(performance.now() - began);
+    await new Promise(function (resolve) { setTimeout(resolve, 500); });
+  }
+  return null;
+}
+
+$("web-test").onclick = async function () {
+  if (controller) return;
+  $("web-test").disabled = true;
+  try {
+    var items = (await (await fetch("/payloads.json", { cache: "no-store" })).json()).filter(function (item) { return item.webPort; });
+    for (var item of items) {
+      var label = "WEBTEST " + item.id + " port " + item.webPort + ": ";
+      note(label + (await pageAnswers(item.webPort) ? "already answering before launch" : "not running yet"));
+      var running = request(PAYLOAD_ORIGIN + "/p/" + item.file);
+      var up = await answersWithin(item.webPort, 20);
+      note(label + (up === null ? "NO ANSWER within 20 s while connected" : "answers after " + up + " ms while connected"));
+      var stillConnected = !!controller;
+      if (controller) controller.abort();
+      await running;
+      await new Promise(function (resolve) { setTimeout(resolve, 3000); });
+      note(label + (stillConnected ? "" : "connection had already closed; ") + (await pageAnswers(item.webPort) ? "ANSWERS" : "NO ANSWER") + " after disconnecting");
+    }
+    note("WEBTEST finished");
+  } catch (error) {
+    note("WEBTEST failed: " + error.message);
+  } finally {
+    $("web-test").disabled = false;
+    sendLog();
+  }
+};
 
 async function showCandidates() {
   var items = await (await fetch("/payloads.json", { cache: "no-store" })).json();
@@ -384,8 +444,50 @@ if (ON_CONSOLE) {
     ? "Loaded over HTTP, so launching in this page should work."
     : "This browser forced HTTPS, so launching in this page will probably be blocked. Use the fallback.";
 }
+try {
+  $("log").textContent = localStorage.getItem(LOG_KEY) || "";
+} catch (e) {}
+note("---- page opened ----");
 note(navigator.userAgent);
 note("Page loaded over " + location.protocol);
+note("SCREEN " + JSON.stringify({
+  inner: [innerWidth, innerHeight], screen: [screen.width, screen.height], dpr: devicePixelRatio,
+  has: CSS.supports("selector(:has(a))"), round: CSS.supports("width: round(1px, 1px)"),
+  finePointer: matchMedia("(pointer: fine)").matches, hover: matchMedia("(hover: hover)").matches,
+}));
+var checkingController = false;
+$("controller-check").onclick = function () {
+  if (checkingController) return;
+  checkingController = true;
+  var types = ["keydown", "keyup", "pointerdown", "mousedown", "click", "wheel"];
+  var began = performance.now();
+  var moves = 0;
+  function record(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    var detail = event.type === "wheel" ? event.deltaY
+      : event.type.startsWith("key") ? event.key + " code=" + event.keyCode + " repeat=" + event.repeat
+      : event.clientX + "," + event.clientY + " detail=" + event.detail + " on " + event.target.tagName;
+    note("INPUT " + Math.round(performance.now() - began) + "ms " + event.type + " " + detail);
+  }
+  function countMove() { moves++; }
+  function leaving() { note("INPUT page is being left"); }
+  // The button stays enabled and focused, because Cross may only act on a focused control.
+  types.forEach(function (type) { addEventListener(type, record, { capture: true, passive: false }); });
+  addEventListener("mousemove", countMove, true);
+  addEventListener("pagehide", leaving);
+  // Going back from this entry stays on the page, so a Circle press doesn't end the check.
+  history.pushState(null, "");
+  note("INPUT check started");
+  setTimeout(function () {
+    types.forEach(function (type) { removeEventListener(type, record, { capture: true }); });
+    removeEventListener("mousemove", countMove, true);
+    removeEventListener("pagehide", leaving);
+    checkingController = false;
+    note("INPUT check finished, cursor moves: " + moves + ", gamepads: " + (navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean).length : "no API"));
+    sendLog();
+  }, 20000);
+};
 noteResults();
 showCandidates().catch(function (error) { note("Could not load the payload list: " + error.message); });
 if (location.search.indexOf("from=icon") >= 0) note("RESULT: PASS, opened from the home screen icon");
