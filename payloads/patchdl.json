@@ -1,0 +1,18 @@
+{
+  "id": "patchdl",
+  "name": "PatchDL",
+  "description": "Finds and installs official updates for your PS5 and PS4 games.",
+  "category": "games",
+  "source": "https://github.com/knutwurst/ps5-patchdl",
+  "license": "GPL-3.0",
+  "asset": "patchdl_[\\d.]+\\.elf",
+  "webPort": 12880,
+  "notes": "Only updates games installed from disc or the PlayStation Store.",
+  "release": {
+    "version": "v0.3.18",
+    "url": "https://github.com/knutwurst/ps5-patchdl/releases/download/v0.3.18/patchdl_0.3.18.elf",
+    "size": 10483128,
+    "sha256": "e991d715f24ea23949d9684c8de7f08157b9addfe65fdf2725341f41f69eb560"
+  },
+  "firmware": []
+}

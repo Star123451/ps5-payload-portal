@@ -1,0 +1,17 @@
+{
+  "id": "nanodns",
+  "name": "nanoDNS",
+  "description": "DNS proxy on the console, with its own answers for domains you choose.",
+  "category": "networking",
+  "source": "https://github.com/drakmor/nanoDNS",
+  "license": "GPL-3.0",
+  "asset": "nanodns\\.elf",
+  "notes": "Set the console's DNS server to 127.0.0.1 to use it. By default it blocks PlayStation servers, which you can change in /data/nanodns/nanodns.ini.",
+  "release": {
+    "version": "0.4",
+    "url": "https://github.com/drakmor/nanoDNS/releases/download/0.4/nanodns.elf",
+    "size": 132352,
+    "sha256": "fea649cea7546eab716b571226fb3f7038f60087cf1fca24c33aa843c4761ab1"
+  },
+  "firmware": []
+}

@@ -1,0 +1,18 @@
+{
+  "id": "kraken-mount",
+  "name": "Kraken Mount",
+  "description": "Mounts games from any drive and manages your library.",
+  "category": "games",
+  "source": "https://github.com/quer3q/kraken-mount",
+  "license": "GPL-3.0",
+  "asset": "kraken-mount\\.elf",
+  "webPort": 8097,
+  "notes": "Don't run it together with ShadowMountPlus: Kraken Mount waits until that stops. Fake-signed games also need kstuff.",
+  "release": {
+    "version": "v0.6.2",
+    "url": "https://github.com/quer3q/kraken-mount/releases/download/v0.6.2/kraken-mount.elf",
+    "size": 7947888,
+    "sha256": "ddad543c9ca071ec084b12cb677dc0f10804bccf965c09330f6bc3b9a203df84"
+  },
+  "firmware": []
+}

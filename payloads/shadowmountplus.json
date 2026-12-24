@@ -1,0 +1,18 @@
+{
+  "id": "shadowmountplus",
+  "name": "ShadowMountPlus",
+  "description": "Mounts game folders and disk images and adds them to the home screen.",
+  "category": "games",
+  "source": "https://github.com/drakmor/ShadowMountPlus",
+  "license": "GPL-3.0",
+  "asset": "shadowmountplus\\.elf",
+  "webPort": 10101,
+  "notes": "Needs kstuff. Don't run it together with Kraken Mount. Mounting disk images can corrupt data, so back up your saves first.",
+  "release": {
+    "version": "1.17beta13b",
+    "url": "https://github.com/drakmor/ShadowMountPlus/releases/download/1.17beta13b/shadowmountplus.elf",
+    "size": 3643120,
+    "sha256": "ae28a25402ffa3d11edf0de835aab052d2514ac7b1a4b0a50c38ddb853b5986e"
+  },
+  "firmware": []
+}

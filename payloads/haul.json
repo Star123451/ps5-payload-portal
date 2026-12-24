@@ -1,0 +1,17 @@
+{
+  "id": "haul",
+  "name": "Haul",
+  "description": "Shows the games on every drive and moves them between drives.",
+  "category": "files",
+  "source": "https://github.com/Dang3rZone/Haul",
+  "license": "GPL-3.0",
+  "asset": "haul\\.elf",
+  "webPort": 8910,
+  "release": {
+    "version": "v2.4.2",
+    "url": "https://github.com/Dang3rZone/Haul/releases/download/v2.4.2/haul.elf",
+    "size": 1427040,
+    "sha256": "8967258fd0b5dccecc8c16126179a649dfe43e7bca6ebc948f5978b6bc7b7b61"
+  },
+  "firmware": []
+}
