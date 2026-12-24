@@ -1,0 +1,64 @@
+# Moves every payload to its latest upstream release. The portal picks up catalog.json from main within 20 minutes.
+name: update
+
+on:
+  schedule:
+    # Away from the start of the hour, when GitHub delays or drops scheduled runs.
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.repository == 'mja00/ps5-payload-portal'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      # Always main, never a pull request: this job can write to the repository.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: Pin the latest releases
+        id: pin
+        run: bun tools/catalog.ts pin
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          COMMIT_MESSAGE_FILE: ${{ runner.temp }}/commit-message
+      # Commits by this token don't start the catalog workflow, so check before committing.
+      - run: bun tools/catalog.ts check
+      - name: Commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git add payloads catalog.json
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet --file "$RUNNER_TEMP/commit-message"
+          remote="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if ! git push "$remote" HEAD:main; then
+            # Someone pushed during this run. If the two don't combine cleanly, the next run starts over.
+            git pull --quiet --rebase "$remote" main
+            bun tools/catalog.ts check
+            git push "$remote" HEAD:main
+          fi
+      # A failed run is what makes GitHub email the owner. It fails once per blocked update, not every hour.
+      - name: Report newly blocked updates
+        if: steps.pin.outputs.newly-blocked != ''
+        env:
+          BLOCKED: ${{ steps.pin.outputs.newly-blocked }}
+        run: |
+          echo "::error::Updates that need approval: $BLOCKED. See the warnings on this run."
+          exit 1

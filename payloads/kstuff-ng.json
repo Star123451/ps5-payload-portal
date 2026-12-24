@@ -1,0 +1,31 @@
+{
+  "id": "kstuff-ng",
+  "name": "kstuff-ng (mja00)",
+  "description": "Kernel support for running homebrew and fake packages, with 14.xx support in progress.",
+  "category": "system",
+  "source": "https://github.com/mja00/kstuff-ng",
+  "license": "GPL-3.0",
+  "asset": "kstuff\\.elf",
+  "rolling": true,
+  "notes": "Work in progress. Run it once per restart, and not together with another kstuff.",
+  "release": {
+    "version": "evergreen-c640353",
+    "url": "https://github.com/mja00/kstuff-ng/releases/download/evergreen/kstuff.elf",
+    "size": 2062904,
+    "sha256": "a1c658ee16cc01af1a12cdc57c682ebbbd13ce69fd07f3994184d4693963f27b"
+  },
+  "firmware": [
+    {
+      "version": "14.10",
+      "status": "partial",
+      "payload": "evergreen-c640353",
+      "evidence": "https://github.com/mja00/kstuff-ng/releases/tag/evergreen"
+    },
+    {
+      "version": "14.00",
+      "status": "partial",
+      "payload": "evergreen-c640353",
+      "evidence": "https://github.com/mja00/kstuff-ng/releases/tag/evergreen"
+    }
+  ]
+}
