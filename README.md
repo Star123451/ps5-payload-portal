@@ -1,0 +1,122 @@
+# Payload Portal
+
+Browse PS5 homebrew payloads and run or save them from the console's own browser. No second device needed.
+
+**[portal.mart.fyi](http://portal.mart.fyi)**
+
+![kstuff-ng open in Payload Portal, with firmware reports and its woven checksum pattern](docs/portal.png)
+
+This is an early preview.
+
+## Use it
+
+You need a jailbroken PS5 with [elfldr](https://github.com/ps5-payload-dev/elfldr) 0.25 or newer listening on port 9021. Many jailbreaks start it for you.
+
+1. Run your jailbreak.
+2. Open `http://portal.mart.fyi` in the PS5's browser.
+3. Choose a payload, then **Run**.
+
+The first visit shows the controls and offers a home screen icon, which appears in the Media tab. You have to run the jailbreak again after each restart, but the icon and your saved payloads stay.
+
+**Run** starts a payload once. **Save** also keeps a copy on the console, in `/data/payload-portal`, after checking its SHA-256. Saved payloads don't start by themselves.
+
+On a phone or PC, the portal can send payloads to a PS5 on the same network. Chrome and Edge ask for permission to reach it, and other browsers open each launch in a new tab.
+
+## Firmware reports
+
+- **Verified:** a report with a link, reviewed by the maintainer. It counts only for the payload version it names.
+- **Community:** votes from people who ran the payload from the portal. They show once enough different networks have voted, and never turn into Verified by themselves.
+- **Untested:** nobody has reported on this version and firmware yet. It may still work.
+
+To report in more detail, [open an issue](https://github.com/mja00/ps5-payload-portal/issues) with the payload and its version, your firmware, your console model, and what happened.
+
+## Add a payload
+
+Create `payloads/<id>.json`:
+
+```json
+{
+  "id": "ftpsrv",
+  "name": "FTP Server",
+  "description": "FTP access to the console on port 2121.",
+  "category": "networking",
+  "source": "https://github.com/ps5-payload-dev/ftpsrv",
+  "license": "GPL-3.0",
+  "asset": "ftpsrv-ps5\\.elf",
+  "release": null,
+  "firmware": []
+}
+```
+
+`category` is `files`, `games`, `networking`, `system` or `utilities`. `asset` is a regular expression that must match exactly one file in the GitHub release. Optional fields are `args`, `webPort` for payloads with their own web page, `notes`, and `rolling` for a release that is replaced under the same tag.
+
+Then pin the current release and check the result:
+
+```sh
+bun tools/catalog.ts pin ftpsrv
+bun tools/catalog.ts check
+```
+
+Commit your file together with the updated `catalog.json`, and open a pull request.
+
+Files are hosted on the portal only if their license allows it. Otherwise the console downloads them from the project's own release page.
+
+### Updates
+
+New payloads are reviewed. New versions of a listed payload are published automatically, usually within about 85 minutes, and stay Untested until someone reports on them. If an older version is known to work, it stays available.
+
+An update is held back if the license changes, the file size changes a lot, or a release is replaced without a new version. To approve one:
+
+```sh
+bun tools/catalog.ts pin --accept <id>
+```
+
+## Safety
+
+Payloads run with full access to your console. The portal checks that a file is the one its developer published, not that the file is harmless. Only run what you trust.
+
+The console page uses plain HTTP, because the PS5's browser engine blocks HTTPS pages from talking to elfldr. Someone who controls your network could change the page, so use a network you trust.
+
+## Privacy
+
+The site keeps daily totals of visits, launches, saves and icon installs, by firmware, payload, result and screen size. It doesn't store IP addresses, console IDs, tracking IDs or payload output with them. Browsers that send Global Privacy Control or Do Not Track aren't counted.
+
+Votes are stored with a keyed hash of the network address, so each network gets one vote per payload version and firmware.
+
+## Development
+
+You need [Bun](https://bun.sh). There are no packages to install.
+
+```sh
+bun tools/catalog.ts build dist   # download and verify the payloads
+bun tools/dev.ts                  # http://127.0.0.1:8787, with a simulated loader
+bun test web worker admin tools
+```
+
+Use a user agent containing `PlayStation 5/14.00` to see the console version. `bun tools/dev.ts --help` lists options for sample reports, a missing loader, slow output and more.
+
+| Path | Contents |
+|---|---|
+| `web/` | The site, in TypeScript without a framework |
+| `worker/` | Cloudflare Worker: files, catalog, votes and metrics |
+| `admin/` | Admin Worker, behind Cloudflare Access |
+| `payloads/` | One file per payload |
+| `catalog.json` | Generated from `payloads/`, and read by the live site |
+| `tools/` | Catalog tool, site build, development server and mock loader |
+| `spike/` | Test page, and the PS5 helpers that save payloads and add the icon |
+
+The helpers in `spike/payload` need the [PS5 payload SDK](https://github.com/ps5-payload-dev/sdk):
+
+```sh
+make -C spike/payload PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
+```
+
+## Credits
+
+Built on [elfldr](https://github.com/ps5-payload-dev/elfldr) and the PS5 payload SDK by John Törnblom and contributors. The payloads belong to their own developers, and each one links to its source.
+
+Not affiliated with Sony Interactive Entertainment.
+
+## License
+
+[GPL-3.0](LICENSE). Payloads keep their own licenses.
