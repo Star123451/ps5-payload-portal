@@ -25,6 +25,7 @@ export interface MetricsOptions {
 }
 
 const VISIT_KEY = "metrics-visit-day";
+const PENDING_KEY = "metrics-pending";
 const FIRMWARE_RE = /^\d{1,2}\.\d{2}$/;
 
 /** A browser that asks not to be tracked is never counted, and neither is a local dev server. */
@@ -86,6 +87,25 @@ export function trackMetrics(store: Store, opts: MetricsOptions): () => void {
   const open = new Set<Operation>();
   let visitDone = false;
 
+  function note(row: MetricsRow | null): void {
+    try {
+      opts.storage.setItem(PENDING_KEY, row ? JSON.stringify(row) : "");
+    } catch {
+      return;
+    }
+  }
+
+  // The PS5 can kill this page without any event, so work that never ended is only found on the next visit.
+  try {
+    const cutOff = JSON.parse(opts.storage.getItem(PENDING_KEY) || "null") as MetricsRow | null;
+    if (cutOff) {
+      note(null);
+      opts.send({ ...cutOff, outcome: "left" });
+    }
+  } catch {
+    note(null);
+  }
+
   function visit(): void {
     const { state } = store.context;
     if (visitDone || !state.catalog.length || state.loaderStatus.state === "checking") return;
@@ -115,6 +135,7 @@ export function trackMetrics(store: Store, opts: MetricsOptions): () => void {
     const row = { device: "", firmware: firmwareOf(state), payload: tracked.payload, screen: "" };
     if (!tracked.ended) {
       tracked.ended = true;
+      note(null);
       const outcome = op.outcome === "working" ? "left" : outcomeOf(op);
       if (outcome !== "") opts.send({ ...row, event: op.kind, outcome });
     }
@@ -138,7 +159,11 @@ export function trackMetrics(store: Store, opts: MetricsOptions): () => void {
     // The store announces the catalog just before it connects to a remembered console, so "not-set" is only true after this turn.
     if (!visitDone) queueMicrotask(visit);
     const current = state.operation;
-    if (current && !known.has(current)) known.set(current, { payload: payloadKey(state, current), ended: false, page: false });
+    if (current && !known.has(current)) {
+      const payload = payloadKey(state, current);
+      known.set(current, { payload, ended: false, page: false });
+      if (current.payloadId === null || payload !== "") note({ event: current.kind, device: "", firmware: firmwareOf(state), payload, outcome: "", screen: "" });
+    }
     if (current) open.add(current);
     for (const op of open) {
       const tracked = known.get(op);

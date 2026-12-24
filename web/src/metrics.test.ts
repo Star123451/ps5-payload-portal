@@ -118,6 +118,14 @@ test("a visitor without a console address is counted as not-set", async () => {
   expect(h.sent.map((r) => [r.device, r.outcome])).toEqual([["remote", "not-set"]]);
 });
 
+test("work cut off without any event is counted as left on the next visit, once", () => {
+  const cutOff = { event: "run", device: "", firmware: "14.00", payload: "ftpsrv@v0.23", outcome: "", screen: "" };
+  const first = harness({ "metrics-pending": JSON.stringify(cutOff) });
+  const f = fakeStore(state());
+  trackMetrics(f.store, first.opts);
+  trackMetrics(f.store, first.opts);
+  expect(first.sent.filter((row) => row.event === "run")).toEqual([{ ...cutOff, outcome: "left" }]);
+});
 test("blocked storage sends no visit and breaks nothing", async () => {
   const h = harness();
   const blocked = () => {

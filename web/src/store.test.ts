@@ -35,7 +35,7 @@ beforeAll(() => {
   mock = createMock({ port: 0, files: { "demo.elf": BYTES } });
   const stored = new Map<string, string>();
   const values: Record<(typeof stubs)[number], unknown> = {
-    location: { hash: "", hostname: "127.0.0.1", host: `127.0.0.1:${mock.port}`, origin: `http://127.0.0.1:${mock.port}` },
+    location: { hash: "", hostname: "127.0.0.1", host: `127.0.0.1:${mock.port}`, origin: `http://127.0.0.1:${mock.port}`, replace() {} },
     localStorage: { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => stored.set(key, value) },
     history: { state: null, pushState() {} },
     addEventListener: (name: string, listener: (event: unknown) => void) => listeners.set(name, listener),
@@ -107,6 +107,7 @@ async function storeWith(answers: Partial<Loader>) {
   // Lets the store's own first check and list finish, so they can't overwrite the state under test.
   await context.actions.refreshSaved();
   context.state.launched = [];
+  localStorage.setItem("launched", "[]");
   context.state.loader = { ...context.state.loader!, mode: "fetch", ...answers };
   return context;
 }
@@ -391,14 +392,20 @@ test("a payload that opens its own page before printing anything can still be vo
   void actions.run(SERVER);
   await until(() => requested);
   expect(state.launched).toEqual([]);
-  listeners.get("pagehide")!({});
-  expect(state.launched).toEqual(["server@v1"]);
+
+  // The PS5 kills the page without any event, so only what was already stored survives.
+  const back = createStore().context.state;
+  expect(back.launched).toEqual(["server@v1"]);
+  expect(back.route).toEqual({ name: "detail", id: "server" });
+  expect(createStore().context.state.route).toEqual({ name: "browse", category: null });
 });
 
-test("leaving when nothing is being launched remembers nothing", async () => {
-  const { state } = await storeWith({});
-  listeners.get("pagehide")!({});
-  expect(state.launched).toEqual([]);
+test("a launch that ended normally isn't mistaken for one that was cut off", async () => {
+  const { actions } = await storeWith({ run: async () => ({ ok: false, reason: "loader-error", detail: "x" }) });
+  await actions.run(SERVER);
+  const back = createStore().context.state;
+  expect(back.launched).toEqual([]);
+  expect(back.route).toEqual({ name: "browse", category: null });
 });
 
 /** Opens a page on a console whose loader is ready, and counts how often it is asked about the icon. */

@@ -125,6 +125,16 @@ function makeLoader(host: string | null): Loader {
   return createLoader(target, local ? { origin: location.origin } : {});
 }
 
+/** How long after a launch a visitor still counts as coming back from it. */
+const COMING_BACK_MS = 30 * 60_000;
+
+/** The launch that was under way when this browser last vanished, if any. */
+function recallPending(): { id: string; key: string; at: number } | null {
+  const stored = recall("pending") as { id?: unknown; key?: unknown; at?: unknown } | null;
+  if (typeof stored?.id !== "string" || typeof stored.key !== "string" || typeof stored.at !== "number") return null;
+  return { id: stored.id, key: stored.key, at: stored.at };
+}
+
 export function createStore(): Store {
   const listeners = new Set<() => void>();
   const ps5 = detectConsole(navigator.userAgent);
@@ -148,10 +158,21 @@ export function createStore(): Store {
     welcome: ps5 !== null && recall("welcomed") !== true,
   };
 
+  const pending = recallPending();
+  if (pending) {
+    remember("pending", null);
+    markLaunched(pending.key);
+    // They left for the payload's own page, so the question they couldn't be asked comes first now.
+    if (ps5 && !location.hash.slice(2) && Date.now() - pending.at < COMING_BACK_MS) {
+      location.replace(routeHash({ name: "detail", id: pending.id }));
+      state.route = { name: "detail", id: pending.id };
+    }
+  }
+
+  /** Leaving stops our listening too, but unlike Stop listening it says nothing about whether the launch went out. */
+  let leaving = false;
   let stopListening: AbortController | null = null;
   let stopWatching: (() => void) | null = null;
-  /** Set once a launch request is out, so leaving before its outcome still counts it as launched. */
-  let rememberLaunch: (() => void) | null = null;
   /** The loader takes one request at a time, so what the user asks for waits for our own checks instead of failing as busy. */
   let background: Promise<unknown> = Promise.resolve();
   let frame = 0;
@@ -282,8 +303,8 @@ export function createStore(): Store {
     const result = await operate(kind, id, async (loader, operation) => {
       launched = operation;
       if (url) await followWebPage(operation, url, key);
-      // Some payloads open their own page within seconds, and the vote still has to be there on the way back.
-      rememberLaunch = () => markLaunched(key);
+      // A payload that opens its own page makes the PS5 kill this one without any event, so this is written down first.
+      remember("pending", { id, key, at: Date.now() });
       return start(loader, {
         signal: controller.signal,
         onOutput(text) {
@@ -293,10 +314,10 @@ export function createStore(): Store {
         },
       });
     }, url !== null, started);
-    if (launched) rememberLaunch = null;
+    if (launched) remember("pending", null);
     if (stopListening === controller) stopListening = null;
     // Leaving before the request went out means nothing was launched.
-    const sent = result?.ok ? heard || !controller.signal.aborted : result?.reason === "connection-lost" && heard;
+    const sent = result?.ok ? heard || leaving || !controller.signal.aborted : result?.reason === "connection-lost" && heard;
     if (sent) markLaunched(key);
     if (launched && (!result?.ok || !sent)) forgetWebPage(launched);
     emit();
@@ -509,13 +530,16 @@ export function createStore(): Store {
 
   // Opening a payload's page replaces ours, and some payloads open theirs by themselves. The browser may bring this page back as it was.
   // Stopping has to come before the browser cuts the connection, which would look like a console that dropped out.
-  addEventListener("beforeunload", () => stopListening?.abort());
+  addEventListener("beforeunload", () => {
+    leaving = true;
+    stopListening?.abort();
+  });
   addEventListener("pagehide", () => {
-    rememberLaunch?.();
     stopWatching?.();
     if (state.operation?.webPage === "waiting") delete state.operation.webPage;
   });
   addEventListener("pageshow", (event) => {
+    leaving = false;
     const { operation, loader } = state;
     if (!event.persisted || !operation || !isLaunch(operation) || operation.webPage || loader?.mode !== "fetch") return;
     emit();
