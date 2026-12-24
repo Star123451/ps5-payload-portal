@@ -171,7 +171,7 @@ function createPage(context: AppContext, operation: Operation, root: HTMLElement
 
     const heard = readable(operation.output);
     output.hidden = !isLaunch || state.loader?.mode === "tab" || (operation.outcome === "failed" && !heard);
-    setText(output, heard || (operation.outcome === "working" ? "Waiting for output" : "It printed nothing."));
+    setText(output, heard || (operation.outcome === "working" ? "Waiting for output" : operation.outcome === "finished" ? "It printed nothing." : "No output received."));
 
     voting?.update();
     extra.hidden = operation.outcome === "working" || operation.outcome === "failed";
