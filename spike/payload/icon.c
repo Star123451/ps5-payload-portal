@@ -28,6 +28,7 @@ int sceAppInstUtilInitialize(void);
 int sceAppInstUtilTerminate(void);
 int sceAppInstUtilAppInstallAll(void *unknown);
 int sceAppInstUtilAppUnInstall(const char *title_id, void *unknown1, void *unknown2);
+int sceAppInstUtilAppExists(const char *title_id, uint8_t *exists);
 
 typedef int (*install_title_dir_fn)(const char *title_id, const char *dir, void *unknown);
 
@@ -139,16 +140,30 @@ static int uninstall(void) {
   return 0;
 }
 
+static int status(void) {
+  // Firmware 14.00 writes one byte; the spare room covers headers elsewhere that declare an int.
+  uint8_t exists[8] = {0xFF};
+  int err = sceAppInstUtilAppExists(TITLE_ID, exists);
+  if (err || exists[0] > 1) {
+    printf("[icon] ERROR: status unknown, returned 0x%08X, value %d\n", err, exists[0]);
+    return -1;
+  }
+  // The same ID could belong to other homebrew, and then the icon isn't ours to offer or remove.
+  printf("[icon] OK: %s\n", !exists[0] ? "not installed" : owned_by_other_app() ? "used by another app" : "installed");
+  return 0;
+}
+
 int main(int argc, char **argv) {
   setvbuf(stdout, NULL, _IONBF, 0);
   printf("[icon] started, pid %d\n", getpid());
 
+  int checking = argc == 2 && !strcmp(argv[1], "status");
   int removing = argc == 2 && !strcmp(argv[1], "remove");
-  if (!removing && (argc != 2 || strcmp(argv[1], "install"))) {
-    printf("[icon] ERROR: expected 'install' or 'remove'\n");
+  if (!checking && !removing && (argc != 2 || strcmp(argv[1], "install"))) {
+    printf("[icon] ERROR: expected 'install', 'remove' or 'status'\n");
     return 1;
   }
-  if (owned_by_other_app()) {
+  if (!checking && owned_by_other_app()) {
     printf("[icon] ERROR: %s belongs to another app, nothing changed\n", TITLE_ID);
     return 1;
   }
@@ -159,7 +174,7 @@ int main(int argc, char **argv) {
     printf("[icon] ERROR: sceAppInstUtilInitialize returned 0x%08X\n", err);
     return 1;
   }
-  int result = removing ? uninstall() : install();
+  int result = checking ? status() : removing ? uninstall() : install();
   sceAppInstUtilTerminate();
   return result ? 1 : 0;
 }
