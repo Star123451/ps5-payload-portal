@@ -203,6 +203,9 @@ function boxOf(el: Element): Box {
   return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
 }
 
+/** How long after Enter a click still counts as the same press. */
+const ENTER_CLICK_MS = 700;
+
 /**
  * Installs the handlers and returns a stop function. Focus stays inside the open dialog
  * (or the page) so arrows never wander to controls hidden behind a modal.
@@ -235,14 +238,45 @@ export function startInput(options: InputOptions): () => void {
     previous: options.onPrevious,
     next: options.onNext,
   };
-  // Set while Enter emits its own click, so the click guard does not block the click we asked for.
+  // Set while we emit a click ourselves, so the click guard does not block the click we asked for.
   let enterClick = false;
+  let lastEnter = -Infinity;
+  // On the PS5, Cross clicks wherever the cursor rests, even after the D-pad has highlighted something else.
+  let arrowsLead = false;
+  let pointerAt: { x: number; y: number } | null = null;
+
+  const trackPointer = (event: MouseEvent): void => {
+    const { screenX: x, screenY: y } = event;
+    // Browsers also send moves when the page shifts under a still cursor, so only a new position counts.
+    const moved = pointerAt !== null && (pointerAt.x !== x || pointerAt.y !== y);
+    if (moved || (event instanceof PointerEvent && event.pointerType === "touch")) arrowsLead = false;
+    pointerAt = { x, y };
+  };
+
+  /** The highlighted control a resting-cursor press is meant for, or null when the press means what it points at. */
+  const pressTarget = (event: MouseEvent): HTMLElement | null => {
+    if (!event.isTrusted) return null;
+    trackPointer(event);
+    const active = document.activeElement;
+    if (!arrowsLead || !(active instanceof HTMLElement) || active === document.body) return null;
+    return event.target instanceof Node && active.contains(event.target) ? null : active;
+  };
+
+  // Without this, the press would take focus away from the highlighted control before its click arrives.
+  const onPress = (event: MouseEvent): void => {
+    if (!pressTarget(event)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
 
   // Capture phase: Enter must be stopped before a native button's default click, which a bubble listener runs too late to prevent.
-  const onEnter = (event: KeyboardEvent): void => {
+  const onKeyCapture = (event: KeyboardEvent): void => {
+    // Noted here because views handle some arrows themselves and stop them from bubbling.
+    if (arrowDirection(event.key)) arrowsLead = true;
     if (event.key !== "Enter") return;
     // Blocking a native button's Enter needs preventDefault, which also suppresses its click.
     const fresh = keys.press(keyId(event), event.repeat);
+    lastEnter = performance.now();
     if (!fresh || activationBlocked()) {
       event.preventDefault();
       return;
@@ -305,6 +339,20 @@ export function startInput(options: InputOptions): () => void {
   // Capture phase, so the guard runs before a native button's own click or its controls' listeners.
   const onClick = (event: MouseEvent): void => {
     if (enterClick) return;
+    const highlighted = event.detail > 0 ? pressTarget(event) : null;
+    if (highlighted) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      // If a press ever sends both Enter and a click, Enter has already acted.
+      if (activationBlocked() || performance.now() - lastEnter < ENTER_CLICK_MS) return;
+      enterClick = true;
+      try {
+        highlighted.click();
+      } finally {
+        enterClick = false;
+      }
+      return;
+    }
     // A click with no pointer detail comes from the keyboard, so a still-held Enter blocks it like Enter itself.
     // Implicit form submission from a text field is also keyboard-made, so it is let through.
     const active = document.activeElement;
@@ -318,18 +366,24 @@ export function startInput(options: InputOptions): () => void {
     event.stopImmediatePropagation();
   };
 
-  document.addEventListener("keydown", onEnter, true);
+  document.addEventListener("keydown", onKeyCapture, true);
   document.addEventListener("keydown", onKeyDown);
   document.addEventListener("keyup", onKeyUp);
   document.addEventListener("focusin", onFocusIn);
   document.addEventListener("click", onClick, true);
+  document.addEventListener("pointermove", trackPointer, true);
+  document.addEventListener("pointerdown", onPress, true);
+  document.addEventListener("mousedown", onPress, true);
   window.addEventListener("blur", onBlur);
   return () => {
-    document.removeEventListener("keydown", onEnter, true);
+    document.removeEventListener("keydown", onKeyCapture, true);
     document.removeEventListener("keydown", onKeyDown);
     document.removeEventListener("keyup", onKeyUp);
     document.removeEventListener("focusin", onFocusIn);
     document.removeEventListener("click", onClick, true);
+    document.removeEventListener("pointermove", trackPointer, true);
+    document.removeEventListener("pointerdown", onPress, true);
+    document.removeEventListener("mousedown", onPress, true);
     window.removeEventListener("blur", onBlur);
   };
 }
