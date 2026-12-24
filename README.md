@@ -127,6 +127,10 @@ make -C helpers PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
 
 `helpers/bin` is committed, because consoles only accept helpers that match the signed release. Every push to `main` signs a new release if anything in it changed, and publishes it on the `signed` branch.
 
+### Deploys
+
+Every push to `main` runs the tests, then deploys the portal and the admin site, uploads the helpers from `helpers/bin`, and checks that the live site serves that commit. Changes to the database have to work with `CREATE ... IF NOT EXISTS`, because the schema files run on every deploy.
+
 ### Previews
 
 Pull requests from branches in this repository get a preview at `http://pr-<number>.preview.mart.fyi`, linked in a comment. It works in the PS5's browser. Previews share one test database and bucket, apart from the live site, and are deleted when the pull request closes. Pull requests from forks get no preview.
