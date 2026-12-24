@@ -334,5 +334,23 @@
       "sha256": "256cea35bffa7e3135561af3dab61e6aa258e91ecd6b6b41348e9a5f382cd9f8"
     },
     "file": "web-file-manager-256cea35bffa7e31.elf"
+  },
+  {
+    "id": "zftpd",
+    "name": "zftpd",
+    "description": "FTP server on port 2120, with a web file manager that can also install packages.",
+    "category": "networking",
+    "source": "https://github.com/seregonwar/zftpd",
+    "license": "MIT",
+    "webPort": 8888,
+    "notes": "Has no password, so use it only on a network you trust. Don't run it together with Web File Manager, which uses the same port.",
+    "firmware": [],
+    "release": {
+      "version": "1.7.2",
+      "url": "https://github.com/seregonwar/zftpd/releases/download/1.7.2/zftpd-ps5-zhttp-v1.7.2.elf",
+      "size": 19293544,
+      "sha256": "caf533bcb114d9ac6f9f8e80704d1574fc47b1860ba4c9be2febce7b13531bfb"
+    },
+    "file": "zftpd-caf533bcb114d9ac.elf"
   }
 ]
