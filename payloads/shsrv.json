@@ -12,5 +12,12 @@
     "size": 986184,
     "sha256": "fa4ccb2587bb61be317df0d001f668b17ebf9b4aafad87acf691b1fb8da0bd2d"
   },
-  "firmware": []
+  "firmware": [
+    {
+      "version": "14.00",
+      "status": "works",
+      "payload": "v0.20",
+      "evidence": "https://github.com/mja00/ps5-payload-portal/blob/main/docs/firmware-tests.md#shell-server"
+    }
+  ]
 }

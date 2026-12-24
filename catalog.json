@@ -7,7 +7,44 @@
     "source": "https://github.com/Andrew-dll/AniketosHEN_2.0",
     "license": "GPL-3.0",
     "notes": "Includes its own kstuff and services. Its README lists 14.00 to 14.23 with kstuff disabled.",
-    "firmware": [],
+    "firmware": [
+      {
+        "version": "14.23",
+        "status": "works",
+        "payload": "v2.1.2",
+        "evidence": "https://github.com/mja00/ps5-payload-portal/blob/main/docs/firmware-tests.md#aniketoshen"
+      },
+      {
+        "version": "14.22",
+        "status": "works",
+        "payload": "v2.1.2",
+        "evidence": "https://github.com/mja00/ps5-payload-portal/blob/main/docs/firmware-tests.md#aniketoshen"
+      },
+      {
+        "version": "14.20",
+        "status": "works",
+        "payload": "v2.1.2",
+        "evidence": "https://github.com/mja00/ps5-payload-portal/blob/main/docs/firmware-tests.md#aniketoshen"
+      },
+      {
+        "version": "14.10",
+        "status": "works",
+        "payload": "v2.1.2",
+        "evidence": "https://github.com/mja00/ps5-payload-portal/blob/main/docs/firmware-tests.md#aniketoshen"
+      },
+      {
+        "version": "14.00",
+        "status": "works",
+        "payload": "v2.1.2",
+        "evidence": "https://github.com/mja00/ps5-payload-portal/blob/main/docs/firmware-tests.md#aniketoshen"
+      },
+      {
+        "version": "13.60",
+        "status": "works",
+        "payload": "v2.1.2",
+        "evidence": "https://github.com/mja00/ps5-payload-portal/blob/main/docs/firmware-tests.md#aniketoshen"
+      }
+    ],
     "release": {
       "version": "v2.1.2",
       "url": "https://github.com/Andrew-dll/AniketosHEN_2.0/releases/download/v2.1.2/AniketosHEN.elf",
@@ -40,7 +77,14 @@
     "category": "networking",
     "source": "https://github.com/ps5-payload-dev/ftpsrv",
     "license": "GPL-3.0",
-    "firmware": [],
+    "firmware": [
+      {
+        "version": "14.00",
+        "status": "works",
+        "payload": "v0.23",
+        "evidence": "https://github.com/mja00/ps5-payload-portal/blob/main/docs/firmware-tests.md#ftp-server"
+      }
+    ],
     "release": {
       "version": "v0.23",
       "url": "https://github.com/ps5-payload-dev/ftpsrv/releases/download/v0.23/ftpsrv-ps5.elf",
@@ -138,7 +182,14 @@
     "category": "networking",
     "source": "https://github.com/ps5-payload-dev/shsrv",
     "license": "GPL-3.0",
-    "firmware": [],
+    "firmware": [
+      {
+        "version": "14.00",
+        "status": "works",
+        "payload": "v0.20",
+        "evidence": "https://github.com/mja00/ps5-payload-portal/blob/main/docs/firmware-tests.md#shell-server"
+      }
+    ],
     "release": {
       "version": "v0.20",
       "url": "https://github.com/ps5-payload-dev/shsrv/releases/download/v0.20/shsrv-ps5.elf",

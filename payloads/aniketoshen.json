@@ -13,5 +13,42 @@
     "size": 8216584,
     "sha256": "03e708977473f1577309f2b1cdb701deda36816498a73c4414a37ee61c701ea1"
   },
-  "firmware": []
+  "firmware": [
+    {
+      "version": "14.23",
+      "status": "works",
+      "payload": "v2.1.2",
+      "evidence": "https://github.com/mja00/ps5-payload-portal/blob/main/docs/firmware-tests.md#aniketoshen"
+    },
+    {
+      "version": "14.22",
+      "status": "works",
+      "payload": "v2.1.2",
+      "evidence": "https://github.com/mja00/ps5-payload-portal/blob/main/docs/firmware-tests.md#aniketoshen"
+    },
+    {
+      "version": "14.20",
+      "status": "works",
+      "payload": "v2.1.2",
+      "evidence": "https://github.com/mja00/ps5-payload-portal/blob/main/docs/firmware-tests.md#aniketoshen"
+    },
+    {
+      "version": "14.10",
+      "status": "works",
+      "payload": "v2.1.2",
+      "evidence": "https://github.com/mja00/ps5-payload-portal/blob/main/docs/firmware-tests.md#aniketoshen"
+    },
+    {
+      "version": "14.00",
+      "status": "works",
+      "payload": "v2.1.2",
+      "evidence": "https://github.com/mja00/ps5-payload-portal/blob/main/docs/firmware-tests.md#aniketoshen"
+    },
+    {
+      "version": "13.60",
+      "status": "works",
+      "payload": "v2.1.2",
+      "evidence": "https://github.com/mja00/ps5-payload-portal/blob/main/docs/firmware-tests.md#aniketoshen"
+    }
+  ]
 }

@@ -12,5 +12,12 @@
     "size": 192728,
     "sha256": "93a20d6279e41af4a3d7c5d19edfa7954711a30e6dee921f7a33f3e447ef2ab9"
   },
-  "firmware": []
+  "firmware": [
+    {
+      "version": "14.00",
+      "status": "works",
+      "payload": "v0.23",
+      "evidence": "https://github.com/mja00/ps5-payload-portal/blob/main/docs/firmware-tests.md#ftp-server"
+    }
+  ]
 }
