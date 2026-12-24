@@ -1,0 +1,18 @@
+{
+  "id": "vicetuner",
+  "name": "ViceTuner",
+  "description": "Frame rate unlock, frame generation and visual settings for GTA VI.",
+  "category": "games",
+  "source": "https://github.com/HSgod/ViceTuner",
+  "license": "GPL-3.0",
+  "asset": "ViceTuner_v[\\d.]+\\.elf",
+  "webPort": 6160,
+  "notes": "Only for Grand Theft Auto VI. Run it before you start the game.",
+  "release": {
+    "version": "v2.4.2",
+    "url": "https://github.com/HSgod/ViceTuner/releases/download/v2.4.2/ViceTuner_v2.4.2.elf",
+    "size": 526096,
+    "sha256": "c5eec71d9b933a2b2374a1bb9a2dcc8d4213f8b62d2d050908d1b45f6d56cbc7"
+  },
+  "firmware": []
+}

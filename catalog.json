@@ -95,6 +95,41 @@
     "file": "garlic-savemgr-136da378b5660e8c.elf"
   },
   {
+    "id": "haul",
+    "name": "Haul",
+    "description": "Shows the games on every drive and moves them between drives.",
+    "category": "files",
+    "source": "https://github.com/Dang3rZone/Haul",
+    "license": "GPL-3.0",
+    "webPort": 8910,
+    "firmware": [],
+    "release": {
+      "version": "v2.4.2",
+      "url": "https://github.com/Dang3rZone/Haul/releases/download/v2.4.2/haul.elf",
+      "size": 1427040,
+      "sha256": "8967258fd0b5dccecc8c16126179a649dfe43e7bca6ebc948f5978b6bc7b7b61"
+    },
+    "file": "haul-8967258fd0b5dcce.elf"
+  },
+  {
+    "id": "kraken-mount",
+    "name": "Kraken Mount",
+    "description": "Mounts games from any drive and manages your library.",
+    "category": "games",
+    "source": "https://github.com/quer3q/kraken-mount",
+    "license": "GPL-3.0",
+    "webPort": 8097,
+    "notes": "Don't run it together with ShadowMountPlus: Kraken Mount waits until that stops. Fake-signed games also need kstuff.",
+    "firmware": [],
+    "release": {
+      "version": "v0.6.2",
+      "url": "https://github.com/quer3q/kraken-mount/releases/download/v0.6.2/kraken-mount.elf",
+      "size": 7947888,
+      "sha256": "ddad543c9ca071ec084b12cb677dc0f10804bccf965c09330f6bc3b9a203df84"
+    },
+    "file": "kraken-mount-ddad543c9ca071ec.elf"
+  },
+  {
     "id": "kstuff-ng",
     "name": "kstuff-ng (mja00)",
     "description": "Kernel support for running homebrew and fake packages, with 14.xx support in progress.",
@@ -156,6 +191,41 @@
     "file": "kstuff-ng-261ca3e4a24a667a.elf"
   },
   {
+    "id": "nanodns",
+    "name": "nanoDNS",
+    "description": "DNS proxy on the console, with its own answers for domains you choose.",
+    "category": "networking",
+    "source": "https://github.com/drakmor/nanoDNS",
+    "license": "GPL-3.0",
+    "notes": "Set the console's DNS server to 127.0.0.1 to use it. By default it blocks PlayStation servers, which you can change in /data/nanodns/nanodns.ini.",
+    "firmware": [],
+    "release": {
+      "version": "0.4",
+      "url": "https://github.com/drakmor/nanoDNS/releases/download/0.4/nanodns.elf",
+      "size": 132352,
+      "sha256": "fea649cea7546eab716b571226fb3f7038f60087cf1fca24c33aa843c4761ab1"
+    },
+    "file": "nanodns-fea649cea7546eab.elf"
+  },
+  {
+    "id": "patchdl",
+    "name": "PatchDL",
+    "description": "Finds and installs official updates for your PS5 and PS4 games.",
+    "category": "games",
+    "source": "https://github.com/knutwurst/ps5-patchdl",
+    "license": "GPL-3.0",
+    "webPort": 12880,
+    "notes": "Only updates games installed from disc or the PlayStation Store.",
+    "firmware": [],
+    "release": {
+      "version": "v0.3.18",
+      "url": "https://github.com/knutwurst/ps5-patchdl/releases/download/v0.3.18/patchdl_0.3.18.elf",
+      "size": 10483128,
+      "sha256": "e991d715f24ea23949d9684c8de7f08157b9addfe65fdf2725341f41f69eb560"
+    },
+    "file": "patchdl-e991d715f24ea239.elf"
+  },
+  {
     "id": "payload-manager",
     "name": "Payload Manager",
     "description": "Dashboard for managing and autoloading payloads.",
@@ -171,6 +241,41 @@
       "sha256": "43817f3d8bc7ab7fde0d38b042b16bd5593999ffca00cbcceef0d9efde087e43"
     },
     "file": "payload-manager-43817f3d8bc7ab7f.elf"
+  },
+  {
+    "id": "ps5-dump-forge",
+    "name": "Dump Forge",
+    "description": "Converts and edits game folders, disk images and packages.",
+    "category": "games",
+    "source": "https://github.com/quer3q/ps5-dump-forge",
+    "license": "GPL-3.0",
+    "webPort": 8095,
+    "firmware": [],
+    "release": {
+      "version": "v0.7.2",
+      "url": "https://github.com/quer3q/ps5-dump-forge/releases/download/v0.7.2/ps5-dump-forge-0.7.2-ps5.elf",
+      "size": 21647144,
+      "sha256": "43a309b0bd4494b31333f827d0f9442b49ad756e2beb5dede4d25400394bff14"
+    },
+    "file": "ps5-dump-forge-43a309b0bd4494b3.elf"
+  },
+  {
+    "id": "shadowmountplus",
+    "name": "ShadowMountPlus",
+    "description": "Mounts game folders and disk images and adds them to the home screen.",
+    "category": "games",
+    "source": "https://github.com/drakmor/ShadowMountPlus",
+    "license": "GPL-3.0",
+    "webPort": 10101,
+    "notes": "Needs kstuff. Don't run it together with Kraken Mount. Mounting disk images can corrupt data, so back up your saves first.",
+    "firmware": [],
+    "release": {
+      "version": "1.17beta13b",
+      "url": "https://github.com/drakmor/ShadowMountPlus/releases/download/1.17beta13b/shadowmountplus.elf",
+      "size": 3643120,
+      "sha256": "ae28a25402ffa3d11edf0de835aab052d2514ac7b1a4b0a50c38ddb853b5986e"
+    },
+    "file": "shadowmountplus-ae28a25402ffa3d1.elf"
   },
   {
     "id": "shsrv",
@@ -194,6 +299,24 @@
       "sha256": "fa4ccb2587bb61be317df0d001f668b17ebf9b4aafad87acf691b1fb8da0bd2d"
     },
     "file": "shsrv-fa4ccb2587bb61be.elf"
+  },
+  {
+    "id": "vicetuner",
+    "name": "ViceTuner",
+    "description": "Frame rate unlock, frame generation and visual settings for GTA VI.",
+    "category": "games",
+    "source": "https://github.com/HSgod/ViceTuner",
+    "license": "GPL-3.0",
+    "webPort": 6160,
+    "notes": "Only for Grand Theft Auto VI. Run it before you start the game.",
+    "firmware": [],
+    "release": {
+      "version": "v2.4.2",
+      "url": "https://github.com/HSgod/ViceTuner/releases/download/v2.4.2/ViceTuner_v2.4.2.elf",
+      "size": 526096,
+      "sha256": "c5eec71d9b933a2b2374a1bb9a2dcc8d4213f8b62d2d050908d1b45f6d56cbc7"
+    },
+    "file": "vicetuner-c5eec71d9b933a2b.elf"
   },
   {
     "id": "web-file-manager",
