@@ -340,6 +340,13 @@ describe("build", () => {
   });
 });
 
+test("a hidden payload stays out of the catalog but keeps following releases", async () => {
+  const hidden = payload({ hidden: "never starts" });
+  expect(compile([hidden, payload({ id: "shown" })]).map((item) => item.id)).toEqual(["shown"]);
+  publish("v2", NEW);
+  expect(await update(hidden)).toMatchObject({ hidden: "never starts", release: { version: "v2" } });
+});
+
 test("compile leaves out unpinned payloads and tool-only fields, and only links unlicensed files", () => {
   const [hosted, linked, ...rest] = compile([
     payload({ rolling: true }),

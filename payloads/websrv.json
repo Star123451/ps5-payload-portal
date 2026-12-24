@@ -7,6 +7,7 @@
   "license": "GPL-3.0",
   "asset": "websrv-ps5\\.elf",
   "webPort": 8080,
+  "hidden": "v0.34 never answers on 14.00, and one report says it doesn't work on 14.10.",
   "release": {
     "version": "v0.34",
     "url": "https://github.com/ps5-payload-dev/websrv/releases/download/v0.34/websrv-ps5.elf",

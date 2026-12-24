@@ -7,6 +7,7 @@
   "license": "GPL-3.0",
   "asset": "pkg-manager_v[\\d.]+\\.elf",
   "webPort": 8844,
+  "hidden": "v1.5.1 never starts on 14.00, and one report says it doesn't work on 14.10.",
   "release": {
     "version": "v1.5.1",
     "url": "https://github.com/itsPLK/ps5-pkg-manager/releases/download/v1.5.1/pkg-manager_v1.5.1.elf",

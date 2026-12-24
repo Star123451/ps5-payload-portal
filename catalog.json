@@ -54,23 +54,6 @@
     "file": "aniketoshen-03e708977473f157.elf"
   },
   {
-    "id": "disk-space-analyzer",
-    "name": "Disk Space Analyzer",
-    "description": "Shows what is using storage, by folder, game and file.",
-    "category": "files",
-    "source": "https://github.com/igorwojda/ps5-disk-space-analyzer",
-    "license": "GPL-3.0",
-    "webPort": 8833,
-    "firmware": [],
-    "release": {
-      "version": "v1.6.2",
-      "url": "https://github.com/igorwojda/ps5-disk-space-analyzer/releases/download/v1.6.2/disk-space-analyzer-v1.6.2.elf",
-      "size": 11694896,
-      "sha256": "06d94faabf2bebde1b6fd4733ecdb2cdca488717228a92a9b70f09acd6a906fc"
-    },
-    "file": "disk-space-analyzer-06d94faabf2bebde.elf"
-  },
-  {
     "id": "ftpsrv",
     "name": "FTP Server",
     "description": "FTP access to the console on port 2121.",
@@ -159,23 +142,6 @@
     "file": "payload-manager-43817f3d8bc7ab7f.elf"
   },
   {
-    "id": "pkg-manager",
-    "name": "PKG Manager",
-    "description": "Browse and install packages from USB, disc or a network share.",
-    "category": "games",
-    "source": "https://github.com/itsPLK/ps5-pkg-manager",
-    "license": "GPL-3.0",
-    "webPort": 8844,
-    "firmware": [],
-    "release": {
-      "version": "v1.5.1",
-      "url": "https://github.com/itsPLK/ps5-pkg-manager/releases/download/v1.5.1/pkg-manager_v1.5.1.elf",
-      "size": 1988168,
-      "sha256": "82e3548edcc41419b644482cccaef65689334fc0315dc20247f48b90bf182dca"
-    },
-    "file": "pkg-manager-82e3548edcc41419.elf"
-  },
-  {
     "id": "shsrv",
     "name": "Shell Server",
     "description": "Telnet-style shell on port 2323.",
@@ -214,22 +180,5 @@
       "sha256": "256cea35bffa7e3135561af3dab61e6aa258e91ecd6b6b41348e9a5f382cd9f8"
     },
     "file": "web-file-manager-256cea35bffa7e31.elf"
-  },
-  {
-    "id": "websrv",
-    "name": "Homebrew Launcher",
-    "description": "Web server that browses files and launches homebrew.",
-    "category": "utilities",
-    "source": "https://github.com/ps5-payload-dev/websrv",
-    "license": "GPL-3.0",
-    "webPort": 8080,
-    "firmware": [],
-    "release": {
-      "version": "v0.34",
-      "url": "https://github.com/ps5-payload-dev/websrv/releases/download/v0.34/websrv-ps5.elf",
-      "size": 1597864,
-      "sha256": "54730c867c6e1148536fdcb370e63a7762d989ea87b62488ad4caff64d43f263"
-    },
-    "file": "websrv-54730c867c6e1148.elf"
   }
 ]

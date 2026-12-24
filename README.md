@@ -63,6 +63,8 @@ Commit your file together with the updated `catalog.json`, and open a pull reque
 
 Files are hosted on the portal only if their license allows it. Otherwise the console downloads them from the project's own release page.
 
+To take a payload off the site for a while, add `"hidden"` with the reason to its file and run `bun tools/catalog.ts compile`. At most 3 payloads can leave at once, which guards against mistakes.
+
 ### Updates
 
 New payloads are reviewed. New versions of a listed payload are published automatically once they are a day old, which leaves time for a bad release to be noticed and pulled. Payloads made by the portal's maintainer don't wait.

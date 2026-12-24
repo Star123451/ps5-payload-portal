@@ -38,6 +38,8 @@ export interface Payload extends Omit<CatalogItem, "release" | "file" | "fallbac
   asset: string;
   /** The upstream replaces the file under one fixed tag, so versions are named after the tag's commit. */
   rolling?: boolean;
+  /** Why this payload isn't shown for now. It still follows upstream releases, so it can come back at any time. */
+  hidden?: string;
   release: Release | null;
   /** The last version that a firmware report says works. */
   fallback?: Fallback;
@@ -76,6 +78,7 @@ export function payloadProblems(payload: Payload): string[] {
   const found = detailProblems(payload);
   if (typeof payload?.asset !== "string" || !payload.asset.trim()) found.push("asset is required");
   if (payload?.rolling !== undefined && typeof payload.rolling !== "boolean") found.push("rolling must be true or false");
+  if (payload?.hidden !== undefined && (typeof payload.hidden !== "string" || !payload.hidden.trim())) found.push("hidden must say why");
   return found;
 }
 
@@ -94,11 +97,11 @@ async function loadAll(): Promise<Payload[]> {
   return payloads;
 }
 
-/** The public catalog. Payloads without a pinned release are left out. */
+/** The public catalog. Hidden payloads and those without a pinned release are left out. */
 export function compile(payloads: Payload[]): CatalogEntry[] {
   return parseCatalog(
-    payloads.flatMap(({ asset: _asset, rolling: _rolling, release, ...details }) =>
-      release ? [{ ...details, release, file: hostedName(details.id, details.license, release.sha256) }] : [],
+    payloads.flatMap(({ asset: _asset, rolling: _rolling, hidden, release, ...details }) =>
+      release && !hidden ? [{ ...details, release, file: hostedName(details.id, details.license, release.sha256) }] : [],
     ),
   );
 }

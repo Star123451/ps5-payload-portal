@@ -7,6 +7,7 @@
   "license": "GPL-3.0",
   "asset": "disk-space-analyzer-v[\\d.]+\\.elf",
   "webPort": 8833,
+  "hidden": "v1.6.2 never answers on 14.00.",
   "release": {
     "version": "v1.6.2",
     "url": "https://github.com/igorwojda/ps5-disk-space-analyzer/releases/download/v1.6.2/disk-space-analyzer-v1.6.2.elf",
