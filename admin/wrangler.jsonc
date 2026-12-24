@@ -1,0 +1,24 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "payload-portal-admin",
+  "main": "index.ts",
+  "compatibility_date": "2026-12-01",
+  "account_id": "de7947dd9d039a52e6db6c35e9898a60",
+  "observability": { "enabled": true },
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "portal-admin.mart.fyi", "custom_domain": true }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "payload-portal",
+      "database_id": "36daa381-0aed-4074-8163-92fa8bc163e7"
+    }
+  ],
+  // These identify the Access application, they are not secrets. Empty values fail closed (503 on every request).
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "mja00.cloudflareaccess.com",
+    "ACCESS_AUD": "d0afe8a0056599fc18f87cdf4c34756803afb8f1397d58b13088b523e5816681",
+    "MIN_NETWORKS": "5",
+  }
+}
