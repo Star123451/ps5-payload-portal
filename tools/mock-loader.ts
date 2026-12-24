@@ -9,6 +9,9 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
+// The real elfldr allows any origin, which is the only reason a web page can read its answers.
+const ELFLDR_HEADERS = { "content-type": "text/plain; charset=utf-8", "access-control-allow-origin": "*" };
+
 export interface PayloadOutput {
   /** Written in place of the payload's raw bytes, so the output panel shows text. */
   text: string;
@@ -62,7 +65,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 function text(body: string): Response {
-  return new Response(body, { headers: { "content-type": "text/plain; charset=utf-8" } });
+  return new Response(body, { headers: ELFLDR_HEADERS });
 }
 
 /** Streams a task's output. The task runs without being awaited, so the body starts at once. */
@@ -87,7 +90,7 @@ function streamed(task: (sink: Sink) => Promise<void>): Response {
       cancelled = true;
     },
   });
-  return new Response(body, { headers: { "content-type": "text/plain; charset=utf-8" } });
+  return new Response(body, { headers: ELFLDR_HEADERS });
 }
 
 export function createMock(options: MockOptions = {}): Mock {
