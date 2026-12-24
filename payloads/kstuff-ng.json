@@ -9,12 +9,43 @@
   "rolling": true,
   "notes": "Work in progress. Run it once per restart, and not together with another kstuff.",
   "release": {
+    "version": "evergreen-e78e777",
+    "url": "https://github.com/mja00/kstuff-ng/releases/download/evergreen/kstuff.elf",
+    "size": 2062856,
+    "sha256": "261ca3e4a24a667ac570a742d530d39dc9400d498e10cec25cfbfc881e7fa842"
+  },
+  "fallback": {
     "version": "evergreen-c640353",
     "url": "https://github.com/mja00/kstuff-ng/releases/download/evergreen/kstuff.elf",
     "size": 2062904,
-    "sha256": "a1c658ee16cc01af1a12cdc57c682ebbbd13ce69fd07f3994184d4693963f27b"
+    "sha256": "a1c658ee16cc01af1a12cdc57c682ebbbd13ce69fd07f3994184d4693963f27b",
+    "file": "kstuff-ng-a1c658ee16cc01af.elf"
   },
   "firmware": [
+    {
+      "version": "14.23",
+      "status": "works",
+      "payload": "evergreen-e78e777",
+      "evidence": "https://github.com/mja00/ps5-payload-portal/blob/main/docs/firmware-tests.md#kstuff-ng"
+    },
+    {
+      "version": "14.20",
+      "status": "works",
+      "payload": "evergreen-e78e777",
+      "evidence": "https://github.com/mja00/ps5-payload-portal/blob/main/docs/firmware-tests.md#kstuff-ng"
+    },
+    {
+      "version": "14.10",
+      "status": "works",
+      "payload": "evergreen-e78e777",
+      "evidence": "https://github.com/mja00/ps5-payload-portal/blob/main/docs/firmware-tests.md#kstuff-ng"
+    },
+    {
+      "version": "14.00",
+      "status": "works",
+      "payload": "evergreen-e78e777",
+      "evidence": "https://github.com/mja00/ps5-payload-portal/blob/main/docs/firmware-tests.md#kstuff-ng"
+    },
     {
       "version": "14.10",
       "status": "partial",
