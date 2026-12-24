@@ -15,7 +15,7 @@
   "assets": {
     "directory": "./dist/site",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/p/*", "/catalog.json"],
+    "run_worker_first": ["/api/*", "/p/*", "/c/*", "/release", "/blocked", "/catalog.json"],
   },
   "r2_buckets": [
     { "binding": "PAYLOADS", "bucket_name": "payload-portal" },
@@ -30,6 +30,8 @@
   "vars": {
     "MIN_NETWORKS": "5",
     "CATALOG_URL": "https://raw.githubusercontent.com/mja00/ps5-payload-portal/main/catalog.json",
+    // Written by .github/workflows/release.yml. See worker/console.ts.
+    "RELEASE_URL": "https://raw.githubusercontent.com/mja00/ps5-payload-portal/signed",
   },
   // VOTE_SECRET is set with `wrangler secret put VOTE_SECRET`, never in this file.
 }

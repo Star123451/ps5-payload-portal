@@ -1,5 +1,6 @@
 import type { CommunityReports, VoteRequest } from "../web/src/types";
 import { knownPayloads, type CatalogEnv } from "./catalog";
+import { isOwnOrigin } from "./console";
 
 // Narrow structural types: the Workers type package isn't installed, and these are all the handler uses.
 export interface D1PreparedStatement {
@@ -161,12 +162,8 @@ async function submitVote(request: Request, env: ReportsEnv): Promise<Response> 
   // Without a secret, hashes would be reversible by anyone who knows the IP space, so refuse to store votes.
   if (!env.VOTE_SECRET) return reply(503, { error: "voting is not configured" });
 
-  const url = new URL(request.url);
-  const origin = request.headers.get("origin");
-  // Exact match on the host this Worker is served from: blocks cross-site form posts from other pages.
-  if (origin !== `http://${url.host}` && origin !== `https://${url.host}`) {
-    return reply(403, { error: "cross-site vote refused" });
-  }
+  // Blocks cross-site form posts from other pages.
+  if (!isOwnOrigin(request)) return reply(403, { error: "cross-site vote refused" });
 
   const type = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   if (type !== "application/json") return reply(415, { error: "expected application/json" });

@@ -12,7 +12,7 @@ interface R2ObjectBody {
 export interface R2Bucket {
   get(key: string): Promise<R2ObjectBody | null>;
   head(key: string): Promise<{ size: number; httpEtag: string } | null>;
-  put(key: string, value: ReadableStream | string, options?: { sha256?: string }): Promise<unknown>;
+  put(key: string, value: ReadableStream | ArrayBuffer | string, options?: { sha256?: string }): Promise<unknown>;
 }
 
 export interface CatalogEnv {

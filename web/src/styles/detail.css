@@ -160,13 +160,13 @@
     padding: 1.25rem 0;
   }
 
-  /* Room at the sides, so scrolling doesn't cut off focus outlines. */
+  /* Room at the sides, so scrolling doesn't cut off focus outlines. Back sticks out to the left and needs more of it. */
   .detail-main {
     display: flex;
     flex-direction: column;
-    margin: 0 -1rem;
+    margin: 0 -1rem 0 -1.75rem;
     padding-right: 1rem;
-    padding-left: 1rem;
+    padding-left: 1.75rem;
     overflow-y: auto;
     scrollbar-width: none;
   }

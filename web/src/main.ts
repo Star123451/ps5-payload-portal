@@ -7,15 +7,15 @@ import { startMetrics } from "./metrics";
 import { createBrowse } from "./views/browse";
 import { createConnect } from "./views/connect";
 import { createDetail } from "./views/detail";
+import { startOpener } from "./views/opener";
 import { createOperation } from "./views/operation";
 import { createSaved } from "./views/saved";
 import { createWelcome } from "./views/welcome";
 
 const VIEWS = { browse: createBrowse, detail: createDetail, saved: createSaved, connect: createConnect };
 
-// The PS5 browser blocks HTTPS pages from calling the loader over HTTP. The marker stops a loop if HTTP is forced back to HTTPS.
-const needsHttp = detectConsole(navigator.userAgent) !== null && location.protocol === "https:" && !location.search.includes("http=1");
-if (needsHttp) location.replace(`http://${location.host}/?http=1${location.search.replace("?", "&")}${location.hash}`);
+// On the PS5, HTTPS pages can't call the loader. They open the console's signed copy, or the HTTP site when there is none yet.
+if (detectConsole(navigator.userAgent) !== null && location.protocol === "https:" && !location.search.includes("http=1")) startOpener();
 else start();
 
 function start(): void {

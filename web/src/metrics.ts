@@ -1,4 +1,5 @@
 import type { AppState, Operation } from "./app-types";
+import { apiUrl, servedByHelper } from "./home";
 import { operationItem, type Store } from "./store";
 
 // Anonymous counters only. Each row is one of a fixed set of shapes; nothing here identifies a person or a console.
@@ -183,15 +184,16 @@ export function trackMetrics(store: Store, opts: MetricsOptions): () => void {
 
 /** Starts tracking in the browser, unless the visitor opted out or this is a local dev server. */
 export function startMetrics(store: Store): void {
-  if (metricsDisabled(navigator, location.hostname)) return;
+  if (metricsDisabled(navigator, servedByHelper() ? "" : location.hostname)) return;
   trackMetrics(store, {
     send(row) {
       try {
-        void fetch("/api/metrics", {
+        void fetch(apiUrl("/api/metrics"), {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(row),
-          keepalive: true,
+          // Browsers may refuse to keep a request to another site alive. Work that a closing page cuts off is counted on the next visit.
+          keepalive: !servedByHelper(),
           credentials: "omit",
         }).catch(() => {});
       } catch {

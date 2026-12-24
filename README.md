@@ -16,7 +16,7 @@ You need a jailbroken PS5 with [elfldr](https://github.com/ps5-payload-dev/elfld
 2. Open `http://portal.mart.fyi` in the PS5's browser.
 3. Choose a payload, then **Run**.
 
-The first visit shows the controls and offers a home screen icon, which appears in the Media tab. You have to run the jailbreak again after each restart, but the icon and your saved payloads stay.
+The first visit shows the controls and offers a home screen icon, which appears in the Media tab. Adding it also puts a signed copy of the portal on your console, so use the icon from then on. You have to run the jailbreak again after each restart, but the icon and your saved payloads stay.
 
 **Run** starts a payload once. **Save** also keeps a copy on the console, in `/data/payload-portal`, after checking its SHA-256. Saved payloads don't start by themselves.
 
@@ -67,7 +67,7 @@ New payloads are reviewed. New versions of a listed payload are published automa
 
 If an older version is verified to work, it stays the default until a report verifies the new one. The new version can be run from the payload's details.
 
-The maintainer can block a version at any time. It then leaves the list and stops downloading right away, but copies already saved on a console stay there.
+The maintainer can block a version at any time. It then leaves the list and stops downloading right away. Copies already saved on a console stay there, but the signed copy of the portal refuses to run them.
 
 An update is held back if the license changes, the file size changes a lot, or a release is replaced without a new version. To approve one, or to publish an update without the wait:
 
@@ -79,7 +79,17 @@ bun tools/catalog.ts pin --accept <id>
 
 Payloads run with full access to your console. The portal checks that a file is the one its developer published, not that the file is harmless. Only run what you trust.
 
-The console page uses plain HTTP, because the PS5's browser engine blocks HTTPS pages from talking to elfldr. Someone who controls your network could change the page, so use a network you trust.
+### The signed copy
+
+elfldr doesn't check who it downloads from, so whoever controls your DNS server or internet connection could swap a payload on the way. The icon protects against that. It opens the portal from your console's own disk, and that copy only accepts pages, updates and payloads listed in a release signed with the portal's key. It refuses changed files, older releases and blocked versions.
+
+It can't protect against everything:
+
+- **The first setup.** Until you've added the icon, the page comes over plain HTTP and nothing on the console can check it yet. Do this on a network you trust.
+- **Other devices on your network.** While elfldr runs, any of them can send your PS5 a payload directly. Don't run it on shared Wi-Fi.
+- **Phones and PCs.** Payloads sent from another device are downloaded by elfldr itself, so they aren't checked against the signed release.
+
+The signing key is only available to this repository's `main` branch on GitHub. The portal's server can't sign anything.
 
 ## Privacy
 
@@ -107,13 +117,15 @@ Use a user agent containing `PlayStation 5/14.00` to see the console version. `b
 | `payloads/` | One file per payload |
 | `catalog.json` | Generated from `payloads/`, and read by the live site |
 | `tools/` | Catalog tool, site build, development server and mock loader |
-| `helpers/` | PS5 programs that save payloads and add the icon |
+| `helpers/` | PS5 programs: the signed copy's server, the saver and the icon installer |
 
 The helpers need the [PS5 payload SDK](https://github.com/ps5-payload-dev/sdk):
 
 ```sh
 make -C helpers PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
 ```
+
+`helpers/bin` is committed, because consoles only accept helpers that match the signed release. Every push to `main` signs a new release if anything in it changed, and publishes it on the `signed` branch.
 
 ## Credits
 
@@ -123,4 +135,4 @@ Not affiliated with Sony Interactive Entertainment.
 
 ## License
 
-[GPL-3.0](LICENSE). Payloads keep their own licenses.
+[GPL-3.0](LICENSE). Payloads keep their own licenses. [Monocypher](https://monocypher.org) in `helpers/monocypher` is BSD-2-Clause or CC0-1.0.

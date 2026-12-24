@@ -1,5 +1,7 @@
 import type { Actions, AppContext, AppState, Category, Operation, OperationKind, Route } from "./app-types";
+import { withoutBlocked } from "../../worker/blocks";
 import { preferTested } from "./firmware";
+import { apiUrl, servedByHelper } from "./home";
 import { createLoader, detectConsole, isPrivateAddress, ICON_ID_TAKEN } from "./loader";
 import { iconLeftovers } from "./messages";
 import { createReportsFeed } from "./reports";
@@ -120,6 +122,7 @@ function recallLaunched(): string[] {
 }
 
 function makeLoader(host: string | null): Loader {
+  if (servedByHelper()) return createLoader({ kind: "console" }, { helper: location.origin });
   // The console downloads payloads over HTTPS, except from a development server on this machine, which has no certificate.
   const local = location.hostname === "127.0.0.1" || location.hostname === "localhost";
   const target = host === null ? ({ kind: "console" } as const) : ({ kind: "remote", host } as const);
@@ -154,9 +157,10 @@ export function createStore(): Store {
     votes: recallVotes(),
     launched: recallLaunched(),
     operation: null,
-    // The icon's link carries this mark, so a visit through it is proof enough.
-    iconInstalled: ps5 && new URLSearchParams(location.search).get("from") === "icon" ? true : null,
-    welcome: ps5 !== null && recall("welcomed") !== true,
+    // The icon's link carries this mark, so a visit through it is proof enough. Icons from before the signed copy open the HTTP site.
+    iconInstalled: servedByHelper() && new URLSearchParams(location.search).get("from") === "icon" ? true : null,
+    // Whoever set up the signed copy has been through the guide on the website.
+    welcome: ps5 !== null && !servedByHelper() && recall("welcomed") !== true,
   };
 
   const pending = recallPending();
@@ -469,7 +473,7 @@ export function createStore(): Store {
       const { firmware } = state;
       if (!firmware) return "Choose your firmware first.";
       const body: VoteRequest = { payload: item.id, version: item.release.version, firmware, result };
-      const response = await fetch("/api/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+      const response = await fetch(apiUrl("/api/reports"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
       if (!response) return "Your report wasn't sent. Check the internet connection and try again.";
       if (response.status === 429) return "Too many reports came from your network. Try again in an hour.";
       if (!response.ok) return "Your report wasn't counted. Reload the page and try again.";
@@ -562,7 +566,10 @@ export function createStore(): Store {
     async start() {
       const response = await fetch("/catalog.json");
       if (!response.ok) throw new Error(`catalog answered with HTTP ${response.status}`);
-      state.catalog = ((await response.json()) as CatalogItem[]).map(preferTested);
+      let catalog = (await response.json()) as CatalogItem[];
+      // The website leaves blocked files out itself, but the console's list is signed as a whole and can't be changed.
+      if (servedByHelper()) catalog = withoutBlocked(catalog, new Set((await (await fetch("/blocked.json")).json()) as string[]));
+      state.catalog = catalog.map(preferTested);
       emit();
       void reportsFeed.refresh();
       if (state.onConsole) void actions.connect();

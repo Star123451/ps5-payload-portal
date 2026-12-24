@@ -1,3 +1,4 @@
+import { apiUrl } from "./home";
 import type { CommunityReports } from "./types";
 
 const FIRST_RETRY_MS = 15_000;
@@ -39,7 +40,7 @@ export function createReportsFeed(
 
 async function fetchReports(): Promise<CommunityReports | null> {
   try {
-    const response = await fetch("/api/reports");
+    const response = await fetch(apiUrl("/api/reports"));
     return response.ok ? ((await response.json()) as CommunityReports) : null;
   } catch {
     return null;

@@ -1,5 +1,6 @@
 import type { AppContext, View } from "../app-types";
 import { glyph, h, setText } from "../dom";
+import { servedByHelper } from "../home";
 import { activationGrace } from "../input";
 import { isIconIdTaken } from "../store";
 
@@ -140,8 +141,9 @@ function createFirmware({ state, actions }: AppContext): View {
 }
 
 const ICON_TEXT = {
-  offer: "Adds a Payload Portal icon that opens this page. On firmware 13.00 and later, leftover icons from other homebrew can appear with it.",
+  offer: "Adds a Payload Portal icon and keeps a signed copy of the portal on this console, so nobody can change it on the way here. On firmware 13.00 and later, leftover icons from other homebrew can appear with it.",
   installed: "The Payload Portal icon is in your Media tab.",
+  signed: "The Payload Portal icon is in your Media tab. This is the signed copy on your console, and it checks every payload before it runs.",
   taken: "Another app on this console uses the same ID, so the icon can't be added or removed from here.",
 };
 
@@ -156,7 +158,7 @@ function createIcon({ state, actions }: AppContext): View {
     update() {
       element.hidden = state.loaderStatus.state !== "ready" || state.loader?.mode === "tab";
       const installed = state.iconInstalled;
-      setText(text, installed ? ICON_TEXT.installed : installed === null && isIconIdTaken(state) ? ICON_TEXT.taken : ICON_TEXT.offer);
+      setText(text, installed ? (servedByHelper() ? ICON_TEXT.signed : ICON_TEXT.installed) : installed === null && isIconIdTaken(state) ? ICON_TEXT.taken : ICON_TEXT.offer);
       // Both buttons keep their places, so an answer that arrives late never puts another action under a press.
       setText(add, installed ? "Add it again" : "Add icon");
       add.classList.toggle("quiet", installed === true);

@@ -34,6 +34,16 @@ p.shell-message {
   font-size: var(--text-title);
 }
 
+.shell-message p {
+  max-width: 60ch;
+}
+
+.shell-message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
 .shell-bar {
   position: sticky;
   bottom: 0;

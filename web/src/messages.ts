@@ -98,6 +98,9 @@ function failureMessage(state: AppState, operation: Operation, item: CatalogItem
       return { title: failed, text: "The loader couldn't fetch or start the file. Check that the console is online, then try again." };
     case "helper-error":
       if (icon) return { title: failed, text: "The console reported a problem. You can try again." };
+      if (operation.detail?.includes("was blocked")) return { title: failed, text: "This version was blocked because something is wrong with it. Delete any saved copy, and look for another version." };
+      if (operation.detail?.includes("never checked")) return { title: failed, text: "This copy was saved before the console could check payloads, and its version is no longer listed. Delete it and save the current version." };
+      if (operation.detail?.includes("signed list")) return { title: failed, text: "This version isn't in this console's signed list yet. Close Payload Portal, open it again in a few minutes, then try again." };
       if (kind === "remove") return { title: reachedGoal(state, operation) ? `${name} is deleted` : failed, text: `The console reported a problem. ${list}` };
       return { title: failed, text: `Check the free space on the console, then try again. ${list}` };
     default:

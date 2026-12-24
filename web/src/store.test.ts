@@ -488,9 +488,13 @@ test("adding and removing the icon settle the answer without asking", async () =
   expect(state.iconInstalled).toBe(false);
 });
 
-test("a visit through the icon proves that it is installed", () => {
+test("a visit through the icon proves that it is installed, unless it is an old one that opens the website", () => {
+  const { origin } = location;
   Object.assign(location, { search: "?from=icon" });
-  expect(createStore().context.state.iconInstalled).toBe(true);
+  expect(createStore().context.state).toMatchObject({ iconInstalled: null });
+  Object.assign(location, { origin: "http://127.0.0.1:9040" });
+  expect(createStore().context.state).toMatchObject({ iconInstalled: true, welcome: false });
+  Object.assign(location, { origin });
   Object.assign(location, { search: "" });
   expect(createStore().context.state.iconInstalled).toBeNull();
 });

@@ -1,6 +1,7 @@
 import type { FailureReason } from "../web/src/types";
 import { knownPayloads, type CatalogEnv, type KnownPayloads } from "./catalog";
 import { VERSION_RE } from "./catalog-rules";
+import { isOwnOrigin } from "./console";
 import type { D1Database } from "./reports";
 
 // Anonymous, self-reported counters. Nothing here may identify a person or a console: no IP, user agent, cookie or id.
@@ -168,9 +169,7 @@ const NO_CATALOG: KnownPayloads = { keys: new Set(), ids: new Set() };
 export async function handleMetrics(request: Request, env: MetricsEnv, now = Date.now()): Promise<Response> {
   try {
     if (request.method !== "POST") return reply(405, { error: "method not allowed" }, { Allow: "POST" });
-    const url = new URL(request.url);
-    const origin = request.headers.get("origin");
-    if (origin !== `http://${url.host}` && origin !== `https://${url.host}`) return reply(403, { error: "cross-site refused" });
+    if (!isOwnOrigin(request)) return reply(403, { error: "cross-site refused" });
 
     const type = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
     if (type !== "application/json") return reply(415, { error: "expected application/json" });

@@ -63,20 +63,48 @@ static int write_file(const char *path, const uint8_t *data, size_t size) {
   return 0;
 }
 
+// The description of the app that is there now. Returns its length, or -1 when there is none.
+static int read_param(char *text, size_t size) {
+  FILE *f = fopen(PARAM_PATH, "rb");
+  if (!f) {
+    return -1;
+  }
+  size_t length = fread(text, 1, size - 1, f);
+  fclose(f);
+  text[length] = 0;
+  return (int)length;
+}
+
 // Title IDs are unregistered, so another homebrew app could already be using ours.
 static int owned_by_other_app(void) {
   char text[4096];
-  FILE *f = fopen(PARAM_PATH, "rb");
-  if (!f) {
-    return 0;
-  }
-  size_t length = fread(text, 1, sizeof(text) - 1, f);
-  fclose(f);
-  text[length] = 0;
-  return strstr(text, "\"" TITLE_NAME "\"") == NULL;
+  return read_param(text, sizeof(text)) >= 0 && strstr(text, "\"" TITLE_NAME "\"") == NULL;
 }
 
+// An earlier version of this icon, which opens another address.
+static int is_outdated(void) {
+  char text[4096];
+  int length = read_param(text, sizeof(text));
+  return length >= 0 && ((size_t)length != sizeof(param_json) || memcmp(text, param_json, sizeof(param_json)));
+}
+
+// Returns 1 or 0, or -1 when the system doesn't say.
+static int is_registered(int *error) {
+  // Firmware 14.00 writes one byte; the spare room covers headers elsewhere that declare an int.
+  uint8_t exists[8] = {0xFF};
+  *error = sceAppInstUtilAppExists(TITLE_ID, exists);
+  return *error || exists[0] > 1 ? -1 : exists[0];
+}
+
+static int uninstall(void);
+
 static int install(void) {
+  // Registering again keeps the old address, so an outdated icon has to go first. Files without an icon are simply replaced.
+  int error;
+  if (is_outdated() && is_registered(&error) == 1 && uninstall()) {
+    return -1;
+  }
+
   uint32_t handle;
   install_title_dir_fn install_title_dir = NULL;
 
@@ -141,15 +169,14 @@ static int uninstall(void) {
 }
 
 static int status(void) {
-  // Firmware 14.00 writes one byte; the spare room covers headers elsewhere that declare an int.
-  uint8_t exists[8] = {0xFF};
-  int err = sceAppInstUtilAppExists(TITLE_ID, exists);
-  if (err || exists[0] > 1) {
-    printf("[icon] ERROR: status unknown, returned 0x%08X, value %d\n", err, exists[0]);
+  int error;
+  int registered = is_registered(&error);
+  if (registered < 0) {
+    printf("[icon] ERROR: status unknown, returned 0x%08X\n", error);
     return -1;
   }
   // The same ID could belong to other homebrew, and then the icon isn't ours to offer or remove.
-  printf("[icon] OK: %s\n", !exists[0] ? "not installed" : owned_by_other_app() ? "used by another app" : "installed");
+  printf("[icon] OK: %s\n", !registered ? "not installed" : owned_by_other_app() ? "used by another app" : is_outdated() ? "outdated" : "installed");
   return 0;
 }
 

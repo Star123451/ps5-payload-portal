@@ -14,6 +14,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Commits by the token below don't start other workflows, so the release for consoles is signed from here.
+  release:
+    needs: update
+    if: ${{ !cancelled() && github.repository == 'mja00/ps5-payload-portal' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    secrets: inherit
   update:
     if: github.repository == 'mja00/ps5-payload-portal'
     runs-on: ubuntu-latest

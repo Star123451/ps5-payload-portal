@@ -218,6 +218,7 @@ export function createMock(options: MockOptions = {}): Mock {
         sink.close();
       });
     }
+    if (name === "portal.elf") return text("[portal] step: release 1 is ready\n[portal] OK: installed\n");
     if (name === "icon.elf") {
       return streamed(async (sink) => {
         await icon(argv, sink);

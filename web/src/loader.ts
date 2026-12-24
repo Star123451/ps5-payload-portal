@@ -21,12 +21,16 @@ const PROGRESS_LINE_MAX = 64;
 const ELFLDR_ERROR = "[elfldr.elf] Error";
 const CONNECTION_TEST = "file:/payload-portal-connection-test";
 const CONNECTION_TEST_ANSWER = "[elfldr.elf] Error reading HTTP payload";
-const SAVED_DIR = "file:/data/payload-portal/payloads";
+const READY = "[saver] OK: ready ";
+const PORTAL_DIR = "file:/data/payload-portal";
+const SAVED_DIR = `${PORTAL_DIR}/payloads`;
 const SUPPORTS_TARGET_ADDRESS_SPACE = typeof Request !== "undefined" && "targetAddressSpace" in Request.prototype;
 
 export interface LoaderOptions {
   /** HTTPS origin that serves /p/. Defaults to the page's host. */
   origin?: string;
+  /** Origin of portal.elf, when it served this page. It then does the saver's work and checks every payload before it runs. */
+  helper?: string;
   /** elfldr port. Only tests change it. */
   port?: number;
   /** How long a payload may stream before we stop listening and report "running". */
@@ -83,6 +87,7 @@ export function isPrivateAddress(host: string): boolean {
 
 export function createLoader(target: Target, options: LoaderOptions = {}): Loader {
   const origin = options.origin ?? `https://${location.host}`;
+  const local = options.helper;
   const host = target.kind === "console" ? "127.0.0.1" : target.host;
   const base = `http://${host}:${options.port ?? ELFLDR_PORT}`;
   const listenMs = options.listenMs ?? LISTEN_MS;
@@ -115,6 +120,10 @@ export function createLoader(target: Target, options: LoaderOptions = {}): Loade
     if (requestUrl.length > MAX_REQUEST_URL) {
       return failure("loader-error", `launch URL is ${requestUrl.length} bytes; elfldr accepts about ${MAX_REQUEST_URL}`);
     }
+    return request(requestUrl, target.kind === "remote" && SUPPORTS_TARGET_ADDRESS_SPACE ? { targetAddressSpace: "local" } : {}, limits);
+  }
+
+  async function request(requestUrl: string, how: RequestInit & { targetAddressSpace?: "local" }, limits: Limits): Promise<Exchange | Failure> {
     if (limits.signal?.aborted) return { ok: true, text: "", cut: "user" };
 
     const controller = new AbortController();
@@ -136,16 +145,13 @@ export function createLoader(target: Target, options: LoaderOptions = {}): Loade
     // Armed before fetch: WebKit resolves fetch only with the first body bytes, so a silent helper would otherwise never time out.
     armStall();
 
-    const init: RequestInit & { targetAddressSpace?: "local" } = { signal: controller.signal };
-    if (target.kind === "remote" && SUPPORTS_TARGET_ADDRESS_SPACE) init.targetAddressSpace = "local";
-
     try {
       let response: Response;
       try {
-        response = await fetch(requestUrl, init);
+        response = await fetch(requestUrl, { ...how, signal: controller.signal });
       } catch {
         if (cut !== "end") return { ok: true, text: "", cut };
-        return failure("unreachable", `nothing answered at ${base}`);
+        return failure("unreachable", `nothing answered at ${new URL(requestUrl).origin}`);
       }
       const body = response.body;
       if (response.status !== 200 || !body) {
@@ -183,15 +189,27 @@ export function createLoader(target: Target, options: LoaderOptions = {}): Loade
     }
   }
 
-  function launch(uri: string, options: RunOptions = {}): Promise<Result<"finished" | "running" | "silent">> {
-    return locked<"finished" | "running" | "silent">(async () => {
-      const result = await exchange(uri, { listenMs, signal: options.signal, onText: options.onOutput });
+  type Launched = Result<"finished" | "running" | "silent">;
+
+  async function listen(uri: string, options: RunOptions = {}): Promise<Launched> {
+    const result = await exchange(uri, { listenMs, signal: options.signal, onText: options.onOutput });
+    if (!result.ok) return result;
+    const error = findElfldrError(result.text);
+    if (error) return failure("loader-error", error);
+    // Nothing printed means the payload never reported in, so neither "running" nor "finished" is true.
+    if (result.text === "") return { ok: true, value: "silent" };
+    return { ok: true, value: result.cut === "end" ? "finished" : "running" };
+  }
+
+  const launch = (uri: string, options?: RunOptions) => locked(() => listen(uri, options));
+
+  /** Launches from the console's disk, once portal.elf has the file there and it matches the signed list. */
+  function launchChecked(command: "ready" | "check", id: string, version: string, args: string | undefined, options?: RunOptions): Promise<Launched> {
+    return locked(async () => {
+      const result = await ask("saver", `${command} ${id} ${version}`, READY);
       if (!result.ok) return result;
-      const error = findElfldrError(result.text);
-      if (error) return failure("loader-error", error);
-      // Nothing printed means the payload never reported in, so neither "running" nor "finished" is true.
-      if (result.text === "") return { ok: true, value: "silent" };
-      return { ok: true, value: result.cut === "end" ? "finished" : "running" };
+      const uri = /^\[saver\] OK: ready (file:\S+)$/m.exec(result.value)?.[1];
+      return uri ? listen(withArgs(uri, args), options) : failure("helper-error", "portal gave no file");
     });
   }
 
@@ -203,26 +221,32 @@ export function createLoader(target: Target, options: LoaderOptions = {}): Loade
     stallMs?: number;
   }
 
+  type Script = "saver" | "icon" | "portal";
+
   /** Helpers print their result on stdout, so a successful run must contain the success marker. */
-  function helper(script: "saver" | "icon", args: string, success: string, options: HelperOptions = {}): Promise<Result<string>> {
-    return locked<string>(async () => {
-      const result = await exchange(withArgs(`${origin}/p/${script}.elf`, args), { stallMs: options.stallMs ?? helperStallMs, onText: options.onText });
-      if (!result.ok) return result;
-      const error = findElfldrError(result.text);
-      if (error) return failure("loader-error", error);
-      // Any stall or cut short means the helper may still be working on the console, so the outcome is unknown.
-      if (result.cut !== "end") {
-        return failure("connection-lost", `${script} stopped sending output; it may still be finishing on the console, since we only stopped listening`);
-      }
-      const problem = /^\[(?:saver|icon)\] ERROR: (.+)$/m.exec(result.text);
-      if (problem) {
-        if (options.absentPrefix && problem[1].startsWith(options.absentPrefix)) return { ok: true, value: result.text };
-        return problem[1].startsWith("hash mismatch") ? failure("hash-mismatch", problem[1]) : failure("helper-error", problem[1]);
-      }
-      if (!result.text.includes(success)) return failure("helper-error", `${script} gave no result`);
-      return { ok: true, value: result.text };
-    });
+  async function ask(script: Script, args: string, success: string, options: HelperOptions = {}): Promise<Result<string>> {
+    const limits = { stallMs: options.stallMs ?? helperStallMs, onText: options.onText };
+    const result = local && script === "saver"
+      // The header proves to portal.elf that its own page is asking.
+      ? await request(`${local}/saver?args=${encodeURIComponent(args)}`, { method: "POST", headers: { "X-Payload-Portal": "1" } }, limits)
+      : await exchange(withArgs(local ? `${PORTAL_DIR}/${script}.elf` : `${origin}/p/${script}.elf`, args), limits);
+    if (!result.ok) return result;
+    const error = findElfldrError(result.text);
+    if (error) return failure("loader-error", error);
+    // Any stall or cut short means the helper may still be working on the console, so the outcome is unknown.
+    if (result.cut !== "end") {
+      return failure("connection-lost", `${script} stopped sending output; it may still be finishing on the console, since we only stopped listening`);
+    }
+    const problem = /^\[(?:saver|icon|portal)\] ERROR: (.+)$/m.exec(result.text);
+    if (problem) {
+      if (options.absentPrefix && problem[1].startsWith(options.absentPrefix)) return { ok: true, value: result.text };
+      return problem[1].startsWith("hash mismatch") ? failure("hash-mismatch", problem[1]) : failure("helper-error", problem[1]);
+    }
+    if (!result.text.includes(success)) return failure("helper-error", `${script} gave no result`);
+    return { ok: true, value: result.text };
   }
+
+  const helper = (script: Script, args: string, success: string, options?: HelperOptions) => locked(() => ask(script, args, success, options));
 
   function voided(result: Result<string>): Result {
     return result.ok ? { ok: true, value: undefined } : result;
@@ -251,10 +275,12 @@ export function createLoader(target: Target, options: LoaderOptions = {}): Loade
     },
 
     run(item, options) {
+      if (local) return launchChecked("ready", item.id, item.release.version, item.args, options);
       return launch(withArgs(hostedOrLinked(item), item.args), options);
     },
 
     runSaved(saved: SavedPayload, item, options) {
+      if (local) return launchChecked("check", saved.id, saved.version, item?.args, options);
       return launch(withArgs(`${SAVED_DIR}/${saved.id}@${saved.version}.elf`, item?.args), options);
     },
 
@@ -275,7 +301,9 @@ export function createLoader(target: Target, options: LoaderOptions = {}): Loade
     },
 
     async save(item, onProgress) {
-      const args = `save ${item.id} ${item.release.version} ${item.release.sha256} ${hostedOrLinked(item)}`;
+      const wanted = `save ${item.id} ${item.release.version}`;
+      // portal.elf takes the hash and address from the signed list, never from a page.
+      const args = local ? wanted : `${wanted} ${item.release.sha256} ${hostedOrLinked(item)}`;
       let reported = 0;
       // A progress line can split across chunks, so only the unfinished last line is carried between them.
       let carry = "";
@@ -306,11 +334,17 @@ export function createLoader(target: Target, options: LoaderOptions = {}): Loade
       const result = await helper("icon", "status", "[icon] OK: ", { stallMs: Math.min(helperStallMs, ICON_STATUS_STALL_MS) });
       if (!result.ok) return result;
       const answer = /^\[icon\] OK: (.+)$/m.exec(result.value)?.[1].trim();
-      if (answer === "installed" || answer === "not installed") return { ok: true, value: answer === "installed" };
+      // An outdated icon opens the HTTP site, so it is offered again like a missing one.
+      if (answer === "installed" || answer === "not installed" || answer === "outdated") return { ok: true, value: answer === "installed" };
       return failure("helper-error", answer ?? "icon gave no result");
     },
 
     async addIcon() {
+      // The icon opens the signed copy, so that has to be on the console first.
+      if (!local) {
+        const installed = await helper("portal", "install", "[portal] OK: installed");
+        if (!installed.ok) return installed;
+      }
       return voided(await helper("icon", "install", "[icon] OK: install accepted"));
     },
 

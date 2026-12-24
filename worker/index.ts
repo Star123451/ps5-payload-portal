@@ -2,8 +2,9 @@ import { isBlockedFile } from "./blocks";
 import { handleReports, type ReportsEnv } from "./reports";
 import { handleMetrics, type MetricsEnv } from "./metrics";
 import { refreshCatalog, serveCatalog, type R2Bucket, type RefreshEnv } from "./catalog";
+import { refreshRelease, serveConsole, withConsoleAccess, type ConsoleEnv } from "./console";
 
-interface Env extends ReportsEnv, MetricsEnv, RefreshEnv {
+interface Env extends ReportsEnv, MetricsEnv, RefreshEnv, ConsoleEnv {
   PAYLOADS: R2Bucket;
   DB: ReportsEnv["DB"];
 }
@@ -45,9 +46,13 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
-    if (url.pathname === "/api/reports") return handleReports(request, env);
-    if (url.pathname === "/api/metrics") return handleMetrics(request, env);
+    if (url.pathname === "/api/reports") return withConsoleAccess(request, () => handleReports(request, env));
+    if (url.pathname === "/api/metrics") return withConsoleAccess(request, () => handleMetrics(request, env));
     if (url.pathname === "/catalog.json") return serveCatalog(request, env);
+    if (request.method === "GET") {
+      const download = await serveConsole(url.pathname, env);
+      if (download) return download;
+    }
 
     const payload = PAYLOAD_PATH.exec(url.pathname);
     if (payload) {
@@ -61,6 +66,10 @@ export default {
   },
 
   async scheduled(_controller: unknown, env: Env): Promise<void> {
-    await refreshCatalog(env);
+    // The release names payload files that the catalog refresh stores, so it comes second. One failing must not stop the other.
+    const catalog = await Promise.allSettled([refreshCatalog(env)]);
+    const release = await Promise.allSettled([refreshRelease(env)]);
+    const failed = [...catalog, ...release].filter((result) => result.status === "rejected");
+    if (failed.length) throw new AggregateError(failed.map((result) => result.reason), failed.map((result) => String(result.reason)).join("; "));
   },
 };

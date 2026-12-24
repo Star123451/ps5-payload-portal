@@ -43,7 +43,7 @@ if (flags.help) {
 }
 
 const ROOT = join(import.meta.dir, "..");
-const HELPERS = join(ROOT, "helpers/build");
+const HELPERS: Record<string, string> = { "saver.elf": "helpers/build", "icon.elf": "helpers/bin", "portal.elf": "helpers/bin" };
 const FIRMWARE = "14.00";
 const generated = new Map<string, Uint8Array<ArrayBuffer>>();
 
@@ -219,7 +219,7 @@ const server = Bun.serve({
     if (name) {
       const bytes = generated.get(name);
       if (bytes) return new Response(bytes);
-      return file(join(name === "saver.elf" || name === "icon.elf" ? HELPERS : join(ROOT, "dist"), name));
+      return file(join(ROOT, HELPERS[name] ?? "dist", name));
     }
     const output = site.get(pathname);
     if (output) return new Response(output);
