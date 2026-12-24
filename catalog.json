@@ -138,11 +138,11 @@
     "license": "GPL-3.0",
     "notes": "Work in progress. Run it once per restart, and not together with another kstuff.",
     "fallback": {
-      "version": "evergreen-c640353",
+      "version": "evergreen-e78e777",
       "url": "https://github.com/mja00/kstuff-ng/releases/download/evergreen/kstuff.elf",
-      "size": 2062904,
-      "sha256": "a1c658ee16cc01af1a12cdc57c682ebbbd13ce69fd07f3994184d4693963f27b",
-      "file": "kstuff-ng-a1c658ee16cc01af.elf"
+      "size": 2062856,
+      "sha256": "261ca3e4a24a667ac570a742d530d39dc9400d498e10cec25cfbfc881e7fa842",
+      "file": "kstuff-ng-261ca3e4a24a667a.elf"
     },
     "firmware": [
       {
@@ -183,12 +183,12 @@
       }
     ],
     "release": {
-      "version": "evergreen-e78e777",
+      "version": "evergreen-9a2cf0a",
       "url": "https://github.com/mja00/kstuff-ng/releases/download/evergreen/kstuff.elf",
-      "size": 2062856,
-      "sha256": "261ca3e4a24a667ac570a742d530d39dc9400d498e10cec25cfbfc881e7fa842"
+      "size": 2071048,
+      "sha256": "e2006443c0db7ee1bd2a1d96b28b059fe0cada67c98c91ef4c8bc22745a3f01f"
     },
-    "file": "kstuff-ng-261ca3e4a24a667a.elf"
+    "file": "kstuff-ng-e2006443c0db7ee1.elf"
   },
   {
     "id": "nanodns",
