@@ -6,7 +6,11 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "portal.mart.fyi", "custom_domain": true }],
+  "routes": [
+    { "pattern": "portal.mart.fyi", "custom_domain": true },
+    // Only previews, at http://pr-<number>.preview.mart.fyi. The PS5 needs plain HTTP, which workers.dev can't serve.
+    { "pattern": "preview.mart.fyi", "custom_domain": true, "previews_enabled": true, "enabled": false },
+  ],
   // Request logs would record who visited, which the metrics deliberately don't. Errors are still logged.
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   // Copies new releases into R2 and publishes the catalog that lists them. See worker/catalog.ts.
@@ -34,4 +38,22 @@
     "RELEASE_URL": "https://raw.githubusercontent.com/mja00/ps5-payload-portal/signed",
   },
   // VOTE_SECRET is set with `wrangler secret put VOTE_SECRET`, never in this file.
+  // Pull request previews. Nothing above is inherited here, so they can't touch the live votes, metrics or payloads.
+  // Cron triggers don't run for previews, so the variables only those need are left out.
+  "previews": {
+    "r2_buckets": [
+      { "binding": "PAYLOADS", "bucket_name": "payload-portal-preview" },
+    ],
+    "d1_databases": [
+      { "binding": "DB", "database_name": "payload-portal-preview", "database_id": "4c74790e-51c8-4610-9969-dec7f25e7ba4" },
+    ],
+    "ratelimits": [
+      { "name": "METRICS_LIMITER", "namespace_id": "73102", "simple": { "limit": 60, "period": 60 } },
+    ],
+    "vars": {
+      // One vote is enough to see how community reports look.
+      "MIN_NETWORKS": "1",
+    },
+    // Their own VOTE_SECRET is set with `wrangler preview base-config secret put VOTE_SECRET`.
+  },
 }

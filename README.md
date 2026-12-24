@@ -127,6 +127,10 @@ make -C helpers PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
 
 `helpers/bin` is committed, because consoles only accept helpers that match the signed release. Every push to `main` signs a new release if anything in it changed, and publishes it on the `signed` branch.
 
+### Previews
+
+Pull requests from branches in this repository get a preview at `http://pr-<number>.preview.mart.fyi`, linked in a comment. It works in the PS5's browser. Previews share one test database and bucket, apart from the live site, and are deleted when the pull request closes. Pull requests from forks get no preview.
+
 ## Credits
 
 Built on [elfldr](https://github.com/ps5-payload-dev/elfldr) and the PS5 payload SDK by John Törnblom and contributors. The payloads belong to their own developers, and each one links to its source.

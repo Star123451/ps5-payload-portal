@@ -1,0 +1,89 @@
+# Puts each pull request online at http://pr-<number>.preview.mart.fyi and removes it when the pull request closes.
+name: preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions: {}
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  # A deploy cut off halfway could come back after its preview was deleted.
+  cancel-in-progress: false
+
+env:
+  WRANGLER: wrangler@4.177.0
+  NAME: pr-${{ github.event.pull_request.number }}
+
+jobs:
+  deploy:
+    # Forks don't get the Cloudflare token.
+    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun test web worker admin tools
+      - run: bun tools/catalog.ts build dist
+      - run: bun tools/build-site.ts
+      - name: Create missing tables
+        run: bunx "$WRANGLER" d1 execute payload-portal-preview --remote --yes --file worker/schema.sql
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Deploy
+        id: deploy
+        run: |
+          output="$(bunx "$WRANGLER" preview --name "$NAME" --json)"
+          printf '%s\n' "$output"
+          printf '%s' "$output" | jq -e '.preview.urls | length > 0' > /dev/null
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Upload helpers and missing payloads
+        run: |
+          # Helper names have no hash, so the last pull request to deploy decides which ones all previews use.
+          for path in helpers/bin/*.elf; do
+            bunx "$WRANGLER" r2 object put "payload-portal-preview/$(basename "$path")" --file "$path" --content-type application/octet-stream --remote
+          done
+          for path in dist/*.elf; do
+            file="$(basename "$path")"
+            # Names contain the hash, so a file that is there never needs replacing.
+            if curl -sfI --max-time 20 "https://$NAME.preview.mart.fyi/p/$file" > /dev/null; then continue; fi
+            bunx "$WRANGLER" r2 object put "payload-portal-preview/$file" --file "$path" --content-type application/octet-stream --remote
+          done
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Check that it answers
+        run: |
+          curl -sf --retry 5 --retry-all-errors "http://$NAME.preview.mart.fyi/" > /dev/null
+          curl -sf --retry 5 --retry-all-errors "https://$NAME.preview.mart.fyi/catalog.json" | jq -e 'length > 0' > /dev/null
+      - name: Comment
+        run: |
+          gh pr comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --edit-last --create-if-none --body "**Preview:** http://$NAME.preview.mart.fyi
+
+          Built from ${HEAD_SHA:0:7}. Open it in the PS5's browser, or with a \`PlayStation 5/14.00\` user agent, to see the console version. Votes and metrics stay apart from the live site."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+  remove:
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bunx "$WRANGLER" preview delete --name "$NAME" --skip-confirmation
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
