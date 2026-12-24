@@ -4,6 +4,10 @@
   "account_id": "de7947dd9d039a52e6db6c35e9898a60",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "portal.mart.fyi", "custom_domain": true }],
+  "observability": { "enabled": true },
   // Only API and payload paths run the Worker first; everything else is served as static assets.
   "assets": {
     "directory": "./dist/site",
@@ -11,11 +15,10 @@
     "run_worker_first": ["/api/*", "/p/*"],
   },
   "r2_buckets": [
-    { "binding": "PAYLOADS", "bucket_name": "payload-portal-spike" },
+    { "binding": "PAYLOADS", "bucket_name": "payload-portal" },
   ],
   "d1_databases": [
-    // Placeholder: replace with the real database_id from `wrangler d1 create payload-portal`.
-    { "binding": "DB", "database_name": "payload-portal", "database_id": "00000000-0000-0000-0000-000000000000" },
+    { "binding": "DB", "database_name": "payload-portal", "database_id": "36daa381-0aed-4074-8163-92fa8bc163e7" },
   ],
   "vars": { "MIN_NETWORKS": "5" },
   // VOTE_SECRET is set with `wrangler secret put VOTE_SECRET`, never in this file.
