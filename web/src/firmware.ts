@@ -90,12 +90,34 @@ export function firmwareRows(item: CatalogItem, reports: CommunityReports, yours
     .map((firmware) => rowFor(item, reports, firmware, firmware === yours));
 }
 
+function atVersion(item: CatalogItem, { file, ...release }: NonNullable<CatalogItem["fallback"]>): CatalogItem {
+  const { fallback: _, newer: __, ...rest } = item;
+  return { ...rest, release, file };
+}
+
 /** The payload as it was at its fallback version, so running, voting and reports all name that version. */
 export function fallbackItem(item: CatalogItem): CatalogItem | null {
-  if (!item.fallback) return null;
-  const { file, ...release } = item.fallback;
-  const { fallback: _, ...rest } = item;
-  return { ...rest, release, file };
+  return item.fallback ? atVersion(item, item.fallback) : null;
+}
+
+/** The payload at the untested release that preferTested set aside. */
+export function newerItem(item: CatalogItem): CatalogItem | null {
+  return item.newer ? atVersion(item, item.newer) : null;
+}
+
+/** Until a reviewed report says the newest release works, people get the last version that has one and may choose the newest. */
+export function preferTested(item: CatalogItem): CatalogItem {
+  const works = (version: string) => item.firmware.some((report) => report.payload === version && report.status !== "broken");
+  const tested = fallbackItem(item);
+  if (!tested || works(item.release.version) || !works(tested.release.version)) return item;
+  return { ...tested, newer: { ...item.release, file: item.file } };
+}
+
+/** What to say next to the offer to run the newer release. */
+export function newerText(item: CatalogItem, reports: CommunityReports, firmware: string | null, reportsFailed = false): string | null {
+  const newer = newerItem(item);
+  if (!newer) return null;
+  return newVersionWarning(newer, reports, firmware, reportsFailed) ?? `New version. ${statusText(firmwareStatus(newer, reports, firmware, reportsFailed)).primary}.`;
 }
 
 /**
@@ -104,6 +126,8 @@ export function fallbackItem(item: CatalogItem): CatalogItem | null {
  */
 export function newVersionWarning(item: CatalogItem, reports: CommunityReports, firmware: string | null, reportsFailed = false): string | null {
   const { version } = item.release;
+  // This is the older, tested version. The new one has its own warning.
+  if (item.newer) return null;
   if (!item.fallback && !item.firmware.some((report) => report.payload !== version)) return null;
   if (firmware !== null) return firmwareStatus(item, reports, firmware, reportsFailed).kind === "untested" ? `New version, untested on ${firmware}.` : null;
   const known = reportsFailed || firmwareRows(item, reports, null).some((row) => row.verified || row.community);

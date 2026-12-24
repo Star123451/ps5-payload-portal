@@ -12,6 +12,8 @@ export interface CatalogItem {
   release: { version: string; url: string; size: number; sha256: string };
   /** The last version reported to work, kept when a newer release that nobody has reported on replaces it. */
   fallback?: { version: string; url: string; size: number; sha256: string; file: string | null };
+  /** Set by preferTested, never in catalog.json: an untested release that is newer than `release`. */
+  newer?: { version: string; url: string; size: number; sha256: string; file: string | null };
   /** Reviewed reports only. A firmware without an entry is untested, never assumed to work. */
   firmware: { version: string; status: "works" | "partial" | "broken"; payload: string; evidence: string }[];
   /** Name under /p/ when we host the file, null when it is only linked at release.url. */

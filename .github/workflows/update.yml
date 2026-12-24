@@ -1,4 +1,4 @@
-# Moves every payload to its latest upstream release. The portal picks up catalog.json from main within 20 minutes.
+# Moves every payload to its latest upstream release that is at least a day old. The portal picks up catalog.json from main within 20 minutes.
 name: update
 
 on:

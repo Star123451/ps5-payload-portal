@@ -240,6 +240,6 @@
     width: 19rem;
     height: 19rem;
     border-radius: 2rem;
-    background: url("../../../spike/payload/icon/icon0.svg") center / cover;
+    background: url("../../../helpers/icon/icon0.svg") center / cover;
   }
 }

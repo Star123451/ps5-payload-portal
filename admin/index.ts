@@ -2,12 +2,15 @@
 // Cloudflare Access JWT. The verified email is the only identity recorded.
 
 import { type Access, type AccessEnv, authorize, createAccess } from "./access";
+import type { CatalogEntry } from "../worker/catalog-rules";
 import { loadMetrics, loadPayloadMetrics, parsePeriod, renderMetrics, renderPayloadMetrics } from "./metrics";
 import {
+  type BlockedRow,
   type Dashboard,
   type EventRow,
   type GroupRow,
   HTML_HEADERS,
+  type ReleaseRow,
   renderConfirm,
   renderDashboard,
   renderError,
@@ -30,6 +33,7 @@ export interface AdminDB {
 
 export interface AdminEnv extends AccessEnv {
   DB: AdminDB;
+  PAYLOADS: { get(key: string): Promise<{ text(): Promise<string> } | null> };
   MIN_NETWORKS?: string;
 }
 
@@ -72,6 +76,25 @@ function minNetworks(env: AdminEnv): number {
   return Number.isFinite(n) ? n : 5;
 }
 
+/** Every version in the live catalog, including blocked ones, or null when it can't be read. */
+async function loadReleases(env: AdminEnv): Promise<ReleaseRow[] | null> {
+  try {
+    const live = await env.PAYLOADS.get("catalog.json");
+    if (!live) return null;
+    const items = JSON.parse(await live.text()) as CatalogEntry[];
+    return items.flatMap(({ id, release, fallback }) =>
+      [release, ...(fallback ? [fallback] : [])].map(({ version, sha256, url }, i) => ({ payload: `${id}@${version}`, sha256, url, newest: i === 0 })),
+    );
+  } catch (err) {
+    console.error("reading the live catalog failed", err);
+    return null;
+  }
+}
+
+async function loadBlocked(env: AdminEnv): Promise<BlockedRow[]> {
+  return (await env.DB.prepare("SELECT sha256, payload, created_at FROM blocked_files ORDER BY created_at DESC").all<BlockedRow>()).results;
+}
+
 async function loadDashboard(env: AdminEnv, email: string): Promise<Dashboard> {
   const totals = await env.DB.prepare("SELECT COUNT(*) AS votes, COUNT(DISTINCT network) AS networks FROM votes").first<{
     votes: number;
@@ -94,8 +117,11 @@ async function loadDashboard(env: AdminEnv, email: string): Promise<Dashboard> {
   const audit = await env.DB.prepare(
     "SELECT who, action, target, rows_removed, created_at FROM admin_audit ORDER BY id DESC LIMIT 50",
   ).all<AuditRow>();
+  const [releases, blocked] = await Promise.all([loadReleases(env), loadBlocked(env)]);
   return {
     email,
+    releases,
+    blocked,
     totals: { votes: totals?.votes ?? 0, networks: totals?.networks ?? 0 },
     minNetworks: minNetworks(env),
     groups: groups.results,
@@ -148,6 +174,41 @@ function deleteWide(env: AdminEnv, email: string, wide: string, now: number) {
   ]);
 }
 
+async function handleBlock(env: AdminEnv, email: string, now: number, sha256: string, confirmed: boolean): Promise<Response> {
+  const releases = await loadReleases(env);
+  if (!releases) return html(renderError("The live catalog can't be read right now. Try again."), 503);
+  // Taking the name from the catalog keeps a stale or edited form from blocking one file under another's name.
+  const target = releases.find((release) => release.sha256 === sha256);
+  if (!target) return html(renderError("That file is no longer in the catalog. Reload the dashboard."), 400);
+  if (!confirmed) {
+    const blocked = new Set((await loadBlocked(env)).map((row) => row.sha256));
+    const id = target.payload.slice(0, target.payload.lastIndexOf("@") + 1);
+    const other = releases.find((release) => release.payload.startsWith(id) && release.sha256 !== sha256 && !blocked.has(release.sha256));
+    const effect = other ? `People will get ${other.payload} instead.` : "The payload disappears from the portal until a new version is published.";
+    return html(
+      renderConfirm(`Block ${target.payload}. ${effect} Copies already saved on consoles stay there.`, { action: "block", sha256 }, { title: "Confirm block", button: "Yes, block" }),
+    );
+  }
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO admin_audit (who, action, target, rows_removed, created_at) VALUES (?, 'block', ?, 0, ?)").bind(email, `${target.payload} ${sha256}`, now),
+    env.DB.prepare("INSERT OR IGNORE INTO blocked_files (sha256, payload, created_at) VALUES (?, ?, ?)").bind(sha256, target.payload, now),
+  ]);
+  return html(renderResult(`Blocked ${target.payload}. Open pages may still list it for a minute, but it no longer downloads.`));
+}
+
+async function handleUnblock(env: AdminEnv, email: string, now: number, sha256: string, confirmed: boolean): Promise<Response> {
+  const target = (await loadBlocked(env)).find((row) => row.sha256 === sha256);
+  if (!target) return html(renderError("That file isn't blocked."), 400);
+  if (!confirmed) {
+    return html(renderConfirm(`Unblock ${target.payload}. People can download it again.`, { action: "unblock", sha256 }, { title: "Confirm unblock", button: "Yes, unblock" }));
+  }
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO admin_audit (who, action, target, rows_removed, created_at) VALUES (?, 'unblock', ?, 0, ?)").bind(email, `${target.payload} ${sha256}`, now),
+    env.DB.prepare("DELETE FROM blocked_files WHERE sha256 = ?").bind(sha256),
+  ]);
+  return html(renderResult(`Unblocked ${target.payload}.`));
+}
+
 async function handleAction(request: Request, env: AdminEnv, email: string, now: number): Promise<Response> {
   let form: FormData;
   try {
@@ -157,6 +218,12 @@ async function handleAction(request: Request, env: AdminEnv, email: string, now:
   }
   const action = form.get("action");
   const confirmed = form.get("confirm") === "yes";
+
+  if (action === "block" || action === "unblock") {
+    const sha256 = form.get("sha256");
+    if (typeof sha256 !== "string" || !DIGEST_RE.test(sha256)) return html(renderError("Invalid file hash."), 400);
+    return (action === "block" ? handleBlock : handleUnblock)(env, email, now, sha256, confirmed);
+  }
 
   if (action === "version") {
     const payload = form.get("payload");

@@ -65,7 +65,7 @@
   margin-top: var(--space-2);
 }
 
-.detail-older {
+.detail-other {
   display: grid;
   grid-column: 1 / -1;
   gap: 0.3rem;

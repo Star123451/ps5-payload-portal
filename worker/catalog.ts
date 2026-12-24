@@ -1,4 +1,5 @@
 /** The live catalog: kept in R2 next to the files it lists, and refreshed from the public repository by a cron trigger. */
+import { blockedHashes, withoutBlocked, type BlocksDB } from "./blocks";
 import { isElf, parseCatalog, type CatalogEntry, type Release } from "./catalog-rules";
 
 interface R2ObjectBody {
@@ -17,6 +18,7 @@ export interface R2Bucket {
 export interface CatalogEnv {
   PAYLOADS: Pick<R2Bucket, "get">;
   ASSETS: { fetch(request: Request): Promise<Response> };
+  DB: BlocksDB;
 }
 
 export interface RefreshEnv extends CatalogEnv {
@@ -47,13 +49,23 @@ export async function serveCatalog(request: Request, env: CatalogEnv): Promise<R
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
   }
-  const live = await env.PAYLOADS.get(CATALOG_KEY).catch((err: unknown) => {
-    console.error("reading the live catalog failed", err);
-    return null;
-  });
+  const unavailable = () => new Response("catalog unavailable", { status: 503, headers: { "Retry-After": "30" } });
+  const [live, blocked] = await Promise.all([
+    env.PAYLOADS.get(CATALOG_KEY).catch((err: unknown) => {
+      console.error("reading the live catalog failed", err);
+      return null;
+    }),
+    blockedHashes(env.DB).catch((err: unknown) => {
+      console.error("reading the blocked files failed", err);
+      return null;
+    }),
+  ]);
+  // Without the list we can't tell whether something here was blocked for being harmful.
+  if (!blocked) return unavailable();
   const source = live ?? (await fromAssets(env, request.url));
-  if (source instanceof Response && !source.ok) return new Response("catalog unavailable", { status: 503, headers: { "Retry-After": "30" } });
-  return new Response(request.method === "HEAD" ? null : source.body, {
+  if (source instanceof Response && !source.ok) return unavailable();
+  const body = blocked.size ? JSON.stringify(withoutBlocked(JSON.parse(await source.text()), blocked)) : source.body;
+  return new Response(request.method === "HEAD" ? null : body, {
     headers: {
       "Cache-Control": "public, max-age=60",
       "Content-Type": "application/json",
@@ -68,10 +80,10 @@ export interface KnownPayloads {
   ids: ReadonlySet<string>;
 }
 
-/** Reads the same catalog that serveCatalog sends, or null when there is none. */
+/** Reads the same catalog that serveCatalog sends, or null when there is none. Throws when the block list can't be read. */
 export async function knownPayloads(env: CatalogEnv, request: Request): Promise<KnownPayloads | null> {
-  const live = await env.PAYLOADS.get(CATALOG_KEY).catch(() => null);
-  let items: Pick<CatalogEntry, "id" | "release" | "fallback">[];
+  const [live, blocked] = await Promise.all([env.PAYLOADS.get(CATALOG_KEY).catch(() => null), blockedHashes(env.DB)]);
+  let items: CatalogEntry[];
   if (live) {
     items = JSON.parse(await live.text());
   } else {
@@ -81,7 +93,7 @@ export async function knownPayloads(env: CatalogEnv, request: Request): Promise<
   }
   const keys = new Set<string>();
   const ids = new Set<string>();
-  for (const { id, release, fallback } of items) {
+  for (const { id, release, fallback } of withoutBlocked(items, blocked)) {
     ids.add(id);
     keys.add(`${id}@${release.version}`);
     if (fallback) keys.add(`${id}@${fallback.version}`);

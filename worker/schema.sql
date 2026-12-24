@@ -29,6 +29,13 @@ CREATE INDEX IF NOT EXISTS vote_events_network
 CREATE INDEX IF NOT EXISTS vote_events_asn
   ON vote_events (payload, firmware, asn, created_at);
 
+-- Payload files the owner blocked in admin, by content. See worker/blocks.ts.
+CREATE TABLE IF NOT EXISTS blocked_files (
+  sha256 TEXT PRIMARY KEY,
+  payload TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+) WITHOUT ROWID;
+
 -- Anonymous daily counters. Each row is one combination of fields with a count. No identifiers, no times finer than a day.
 CREATE TABLE IF NOT EXISTS metrics (
   day TEXT NOT NULL,

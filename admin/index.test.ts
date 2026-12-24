@@ -58,6 +58,7 @@ const fakeAccess: Access = {
 };
 
 let raw: Database;
+let live: string | null;
 let env: AdminEnv;
 let clock: number;
 
@@ -65,8 +66,10 @@ beforeEach(() => {
   raw = new Database(":memory:");
   raw.exec(WORKER_SCHEMA);
   raw.exec(ADMIN_SCHEMA);
+  live = null;
   env = {
     DB: sqliteDB(raw),
+    PAYLOADS: { get: async (key) => (key === "catalog.json" && live !== null ? { text: async () => live! } : null) },
     ACCESS_TEAM_DOMAIN: "team.cloudflareaccess.com",
     ACCESS_AUD: "aud-tag",
     MIN_NETWORKS: "5",
@@ -100,6 +103,47 @@ function seedVote(network: string, payload: string, firmware: string, result: "w
 function count(sql: string): number {
   return (raw.query(sql).get() as { n: number }).n;
 }
+
+describe("blocking versions", () => {
+  const version = (name: string, sha256: string) => ({ version: name, sha256, url: `https://github.com/a/tool/releases/download/${name}/tool.elf`, size: 1 });
+  const post = (fields: Record<string, string>, opts = {}) => call("POST", "/action", { body: new URLSearchParams(fields), ...opts });
+  const blocked = () => count("SELECT COUNT(*) AS n FROM blocked_files");
+  beforeEach(() => {
+    live = JSON.stringify([
+      { id: "tool", release: version("v2", DIGEST_A), fallback: { ...version("v1", DIGEST_B), file: null } },
+      { id: "solo", release: version("v9", DIGEST_C) },
+    ]);
+  });
+
+  test("asks first and says what people will get instead", async () => {
+    const page = await (await call("GET", "/")).text();
+    for (const name of ["tool@v2", "tool@v1", "solo@v9"]) expect(page).toContain(name);
+    expect(await (await post({ action: "block", sha256: DIGEST_A })).text()).toContain("People will get tool@v1 instead");
+    expect(await (await post({ action: "block", sha256: DIGEST_C })).text()).toContain("disappears from the portal");
+    expect(blocked()).toBe(0);
+  });
+
+  test("blocks, records who did it, and can be undone", async () => {
+    expect((await post({ action: "block", sha256: DIGEST_A, confirm: "yes" })).status).toBe(200);
+    expect(raw.query("SELECT * FROM blocked_files").all()).toEqual([{ sha256: DIGEST_A, payload: "tool@v2", created_at: clock }]);
+    expect(await (await post({ action: "block", sha256: DIGEST_B })).text()).toContain("disappears from the portal");
+    expect((await post({ action: "unblock", sha256: DIGEST_A, confirm: "yes" })).status).toBe(200);
+    expect(blocked()).toBe(0);
+    expect(raw.query("SELECT who, action, target FROM admin_audit ORDER BY id").all()).toEqual(
+      ["block", "unblock"].map((action) => ({ who: EMAIL, action, target: `tool@v2 ${DIGEST_A}` })),
+    );
+  });
+
+  test("refuses unknown files, bad input, other sites and visitors who aren't signed in", async () => {
+    expect((await post({ action: "block", sha256: "d".repeat(64), confirm: "yes" })).status).toBe(400);
+    expect((await post({ action: "block", sha256: "nope", confirm: "yes" })).status).toBe(400);
+    expect((await post({ action: "block", sha256: DIGEST_A, confirm: "yes" }, { origin: "https://evil.test" })).status).toBe(403);
+    expect((await post({ action: "block", sha256: DIGEST_A, confirm: "yes" }, { token: null })).status).toBe(401);
+    live = null;
+    expect((await post({ action: "block", sha256: DIGEST_A, confirm: "yes" })).status).toBe(503);
+    expect(blocked()).toBe(0);
+  });
+});
 
 describe("authorization", () => {
   test("missing token is 401 for the dashboard", async () => {

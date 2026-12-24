@@ -2,8 +2,8 @@
 //
 //   check                 validate payloads/*.json and that catalog.json matches them, offline
 //   compile               write catalog.json from payloads/*.json, offline
-//   pin [id...]           move entries to their latest GitHub release, then compile
-//   pin --accept <id...>  the same, but approve a changed license, an unusual size or a replaced release
+//   pin [id...]           move entries to their latest GitHub release that is at least a day old, then compile
+//   pin --accept <id...>  the same, but skip the wait and approve a changed license, an unusual size or a replaced release
 //   build <dir>           download and verify every file in the catalog, and write the ones we host
 //
 // pin reads GITHUB_TOKEN from the environment if it is set. The catalog workflow runs it every hour.
@@ -26,6 +26,10 @@ const PAYLOAD_DIR = new URL("../payloads/", import.meta.url).pathname;
 const CATALOG_FILE = new URL("../catalog.json", import.meta.url).pathname;
 const PORTAL = "https://portal.mart.fyi";
 const HOUR_MS = 3_600_000;
+/** Gives developers and users time to notice and pull a release from a hijacked account before we publish it. */
+const MIN_AGE_MS = 24 * HOUR_MS;
+/** The portal is published from this account too, so waiting on its own releases would protect nothing. */
+const OWN_SOURCE = "https://github.com/mja00/";
 /** A new file this many times larger or smaller than the last one needs a person to look at it. */
 const MAX_SIZE_RATIO = 4;
 
@@ -64,6 +68,9 @@ class Blocked extends Error {
     super(reason);
   }
 }
+
+/** An update that is fine so far but too new to publish. */
+class Waiting extends Error {}
 
 export function payloadProblems(payload: Payload): string[] {
   const found = detailProblems(payload);
@@ -130,6 +137,25 @@ async function newestRelease(payload: Payload, repo: string): Promise<GitHubRele
   return newest;
 }
 
+/** GitHub sets both times itself, so a release can't be backdated, and replacing its file starts the wait again. */
+function settlesAt(release: GitHubRelease, assets: GitHubAsset[]): number {
+  return Math.max(Date.parse(release.published_at), ...assets.map((asset) => Date.parse(asset.updated_at))) + MIN_AGE_MS;
+}
+
+/** A project that releases several times a day would never have a newest release that is old enough, so this also looks behind it. */
+async function newestSettled(payload: Payload, repo: string, newest: GitHubRelease, matching: (release: GitHubRelease) => GitHubAsset[]): Promise<GitHubRelease> {
+  const isSettled = (release: GitHubRelease) => settlesAt(release, matching(release)) <= Date.now();
+  if (payload.rolling || newest.tag_name === payload.release?.version || isSettled(newest)) return newest;
+  const recent = await github<GitHubRelease[]>(`${repo}/releases?per_page=30`);
+  const pinned = recent.find((release) => release.tag_name === payload.release?.version);
+  if (!pinned) return newest;
+  const published = (release: GitHubRelease) => Date.parse(release.published_at);
+  const [settled] = recent
+    .filter((release) => !release.draft && !release.prerelease && matching(release).length && published(release) > published(pinned) && isSettled(release))
+    .sort((a, b) => published(b) - published(a));
+  return settled ?? newest;
+}
+
 async function tagCommit(repo: string, tag: string): Promise<{ sha: string; date: number }> {
   const { sha, commit } = await github<{ sha: string; commit: { committer: { date: string } } }>(
     `${repo}/commits/tags/${encodeURIComponent(tag)}`,
@@ -140,7 +166,12 @@ async function tagCommit(repo: string, tag: string): Promise<{ sha: string; date
 async function resolveUpdate(payload: Payload, accept: boolean): Promise<Payload> {
   const { release: pinned, fallback, updateBlocked: _, firmware, ...details } = payload;
   const repo = payload.source.replace("https://github.com/", "");
-  const release = await newestRelease(payload, repo);
+  const pattern = new RegExp(`^(?:${payload.asset})$`);
+  const matching = ({ assets }: GitHubRelease) => assets.filter((asset) => pattern.test(asset.name));
+  // A payload's first release comes from a reviewed pull request, so only updates wait.
+  const mustWait = pinned !== null && !accept && !payload.source.startsWith(OWN_SOURCE);
+  const newest = await newestRelease(payload, repo);
+  const release = mustWait ? await newestSettled(payload, repo, newest, matching) : newest;
   const tag = release.tag_name;
   const commit = payload.rolling ? await tagCommit(repo, tag) : null;
   const version = commit ? `${tag}-${commit.sha.slice(0, 7)}` : tag;
@@ -148,8 +179,7 @@ async function resolveUpdate(payload: Payload, accept: boolean): Promise<Payload
 
   if (!payload.rolling && (release.draft || release.prerelease)) throw block("it is a draft or a prerelease");
   if (!VERSION_RE.test(version)) throw block("the version has unsupported characters");
-  const pattern = new RegExp(`^(?:${payload.asset})$`);
-  const matches = release.assets.filter((asset) => pattern.test(asset.name));
+  const matches = matching(release);
   // Builds often attach their files minutes after publishing, and replacing a file deletes the old one first.
   if (!matches.length && (payload.rolling || Date.now() - Date.parse(release.published_at) < HOUR_MS)) {
     throw new Error(`${tag} has no matching file yet`);
@@ -174,6 +204,8 @@ async function resolveUpdate(payload: Payload, accept: boolean): Promise<Payload
   if (pinned?.version === version && !accept) {
     throw block(payload.rolling ? "the file changed but the tag's commit didn't" : "the file was replaced under the same version");
   }
+  const settles = settlesAt(release, matches);
+  if (mustWait && settles > Date.now()) throw new Waiting(`${version} waits until ${new Date(settles).toISOString()}`);
   if (commit && Date.parse(asset.updated_at) < commit.date) throw new Error(`${asset.name} is older than the commit ${tag} points to`);
 
   const { full_name, license } = await github<{ full_name: string; license: { spdx_id: string | null } | null }>(repo);
@@ -211,12 +243,17 @@ function checked(payload: Payload, version: string): Payload {
 
 /**
  * Returns the payload at its latest upstream release. An update that fails a trust check keeps the old release and
- * records why in updateBlocked. Throws when upstream can't be read or is in the middle of changing.
+ * records why in updateBlocked, and one that is less than a day old changes nothing yet.
+ * Throws when upstream can't be read or is in the middle of changing.
  */
 export async function update(payload: Payload, accept = false): Promise<Payload> {
   try {
     return await resolveUpdate(payload, accept);
   } catch (err) {
+    if (err instanceof Waiting) {
+      console.log(`${payload.id}: ${err.message}`);
+      return payload;
+    }
     if (!(err instanceof Blocked)) throw err;
     const { firmware, updateBlocked: _, ...rest } = payload;
     // The refused version is upstream's own text and may be anything.

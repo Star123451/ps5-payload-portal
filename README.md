@@ -63,9 +63,13 @@ Files are hosted on the portal only if their license allows it. Otherwise the co
 
 ### Updates
 
-New payloads are reviewed. New versions of a listed payload are published automatically, usually within about 85 minutes, and stay Untested until someone reports on them. If an older version is known to work, it stays available.
+New payloads are reviewed. New versions of a listed payload are published automatically once they are a day old, which leaves time for a bad release to be noticed and pulled. Payloads made by the portal's maintainer don't wait.
 
-An update is held back if the license changes, the file size changes a lot, or a release is replaced without a new version. To approve one:
+If an older version is verified to work, it stays the default until a report verifies the new one. The new version can be run from the payload's details.
+
+The maintainer can block a version at any time. It then leaves the list and stops downloading right away, but copies already saved on a console stay there.
+
+An update is held back if the license changes, the file size changes a lot, or a release is replaced without a new version. To approve one, or to publish an update without the wait:
 
 ```sh
 bun tools/catalog.ts pin --accept <id>
@@ -103,12 +107,12 @@ Use a user agent containing `PlayStation 5/14.00` to see the console version. `b
 | `payloads/` | One file per payload |
 | `catalog.json` | Generated from `payloads/`, and read by the live site |
 | `tools/` | Catalog tool, site build, development server and mock loader |
-| `spike/` | Test page, and the PS5 helpers that save payloads and add the icon |
+| `helpers/` | PS5 programs that save payloads and add the icon |
 
-The helpers in `spike/payload` need the [PS5 payload SDK](https://github.com/ps5-payload-dev/sdk):
+The helpers need the [PS5 payload SDK](https://github.com/ps5-payload-dev/sdk):
 
 ```sh
-make -C spike/payload PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
+make -C helpers PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
 ```
 
 ## Credits

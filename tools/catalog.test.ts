@@ -70,6 +70,7 @@ beforeEach(() => {
   responses.set(`${api}/releases/latest`, () => Response.json(upstream.release));
   responses.set(`${api}/releases/tags/evergreen`, () => Response.json(upstream.release));
   responses.set(`${api}/releases?per_page=1`, () => Response.json([upstream.release]));
+  responses.set(`${api}/releases?per_page=30`, () => Response.json([upstream.release]));
   responses.set(`${api}/commits/tags/evergreen`, () => {
     const sha = upstream.commits.length > 1 ? upstream.commits.shift() : upstream.commits[0];
     return Response.json({ sha, commit: { committer: { date: upstream.commitDate } } });
@@ -180,6 +181,58 @@ describe("fixed releases", () => {
     expect(after.release?.size).toBe(9000);
     expect(after.license).toBe("GPL-3.0");
     expect(after.fallback).toBeUndefined();
+  });
+});
+
+describe("waiting a day", () => {
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  const list = `https://api.github.com/repos/${REPO}/releases?per_page=30`;
+  /** Publishes a release at a given age and returns it for the list of recent ones. */
+  const released = (tag: string, bytes: Uint8Array<ArrayBuffer>, hours: number) => {
+    publish(tag, bytes);
+    upstream.release.published_at = hoursAgo(hours);
+    upstream.release.assets[0].updated_at = hoursAgo(hours);
+    return upstream.release;
+  };
+
+  test("a release is left alone until it is 24 hours old", async () => {
+    const pinned = released("v1", OLD, 100);
+    const fresh = released("v2", NEW, 23);
+    responses.set(list, () => Response.json([fresh, pinned]));
+    const result = await pinAll([payload()]);
+    expect(result).toMatchObject({ payloads: [payload()], message: null, failed: [], newlyBlocked: [] });
+    expect(requested).not.toContain(assetUrl("v2"));
+    released("v2", NEW, 25);
+    expect((await update(payload())).release?.version).toBe("v2");
+  });
+
+  test("a file that was replaced later starts the wait again", async () => {
+    const pinned = released("v1", OLD, 100);
+    const swapped = released("v2", NEW, 90);
+    swapped.assets[0].updated_at = hoursAgo(1);
+    responses.set(list, () => Response.json([swapped, pinned]));
+    expect(await update(payload())).toEqual(payload());
+  });
+
+  test("frequent releases don't hold everything back: the newest one that is old enough is used", async () => {
+    const releases = [released("v0", OLD, 200), released("v1", OLD, 100), released("v2", NEW, 50), released("v3", NEW, 30), released("v4", NEW, 2)];
+    responses.set(list, () => Response.json(releases.toReversed()));
+    expect((await update(payload())).release?.version).toBe("v3");
+    // Never backwards: with nothing newer than the pin that is old enough, nothing changes.
+    responses.set(list, () => Response.json([releases[4], releases[1], releases[0]]));
+    expect(await update(payload())).toEqual(payload());
+  });
+
+  test("a first release, an approved one and the maintainer's own don't wait", async () => {
+    released("v2", NEW, 1);
+    expect((await update(payload({ release: null }))).release?.version).toBe("v2");
+    expect((await update(payload(), true)).release?.version).toBe("v2");
+    const own = "mja00/tool";
+    upstream.fullName = own;
+    upstream.release.assets[0].browser_download_url = assetUrl("v2", own);
+    for (const [url, respond] of [...responses]) responses.set(url.replace(REPO, own), respond);
+    const mine = payload({ source: `https://github.com/${own}`, release: { ...payload().release!, url: assetUrl("v1", own) } });
+    expect((await update(mine)).release?.version).toBe("v2");
   });
 });
 

@@ -10,7 +10,8 @@ import { createStageBody } from "./stage-body";
 export const createSaved: ViewFactory = ({ state, actions }) => {
   const catalogItem = (id: string) => state.catalog.find((item) => item.id === id);
   const selectedCopy = () => state.saved?.find((copy) => copy.id === view.selected);
-  const isOutdated = (copy: SavedPayload, item: CatalogItem | undefined) => item !== undefined && item.release.sha256 !== copy.sha256;
+  const isOutdated = (copy: SavedPayload, item: CatalogItem | undefined) =>
+    item !== undefined && item.release.sha256 !== copy.sha256 && item.newer?.sha256 !== copy.sha256;
   /** The copy is the version we would fall back to ourselves, so the newer one is an offer and not something to catch up with. */
   const isPreferred = (copy: SavedPayload, item: CatalogItem | undefined) =>
     item?.fallback?.sha256 === copy.sha256 && newVersionWarning(item, state.reports, state.firmware, state.reportsFailed) !== null;
@@ -101,7 +102,7 @@ export const createSaved: ViewFactory = ({ state, actions }) => {
       name: item?.name ?? id,
       description: !item
         ? "The portal no longer lists this payload. Your copy still works from here."
-        : isPreferred(copy, item) ? `Newer version available, untested. ${item.description}`
+        : isPreferred(copy, item) || (item.newer && copy.sha256 === item.release.sha256) ? `Newer version available, untested. ${item.description}`
         : outdated ? `${item.release.version} is out. Your copy is ${copy.version}.` : item.description,
       note: item?.notes ?? "",
       facts: [copy.version, formatSize(copy.size)],

@@ -15,5 +15,5 @@ if (!result.success) {
 // Only used until the Worker has published its own copy to R2, or when R2 can't be read.
 await copyFile(join(root, "catalog.json"), join(site, "catalog.json"));
 // The site and the console's home screen share one icon.
-await copyFile(join(root, "spike/payload/icon/icon0.svg"), join(site, "icon.svg"));
+await copyFile(join(root, "helpers/icon/icon0.svg"), join(site, "icon.svg"));
 for (const output of result.outputs) console.log(`${output.path.slice(root.length + 1)} ${output.size} bytes`);

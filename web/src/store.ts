@@ -1,4 +1,5 @@
 import type { Actions, AppContext, AppState, Category, Operation, OperationKind, Route } from "./app-types";
+import { preferTested } from "./firmware";
 import { createLoader, detectConsole, isPrivateAddress, ICON_ID_TAKEN } from "./loader";
 import { iconLeftovers } from "./messages";
 import { createReportsFeed } from "./reports";
@@ -561,7 +562,7 @@ export function createStore(): Store {
     async start() {
       const response = await fetch("/catalog.json");
       if (!response.ok) throw new Error(`catalog answered with HTTP ${response.status}`);
-      state.catalog = (await response.json()) as CatalogItem[];
+      state.catalog = ((await response.json()) as CatalogItem[]).map(preferTested);
       emit();
       void reportsFeed.refresh();
       if (state.onConsole) void actions.connect();

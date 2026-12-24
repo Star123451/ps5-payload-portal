@@ -1,6 +1,4 @@
 node_modules/
 dist/
 .wrangler/
-spike/payload/build/
-spike/public/payloads.json
-spike/worker-configuration.d.ts
+helpers/build/

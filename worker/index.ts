@@ -1,9 +1,11 @@
+import { isBlockedFile } from "./blocks";
 import { handleReports, type ReportsEnv } from "./reports";
 import { handleMetrics, type MetricsEnv } from "./metrics";
 import { refreshCatalog, serveCatalog, type R2Bucket, type RefreshEnv } from "./catalog";
 
 interface Env extends ReportsEnv, MetricsEnv, RefreshEnv {
   PAYLOADS: R2Bucket;
+  DB: ReportsEnv["DB"];
 }
 
 const PAYLOAD_PATH = /^\/p\/([a-z0-9][a-z0-9._-]*\.elf)$/;
@@ -12,6 +14,9 @@ const HASHED_NAME = /-[0-9a-f]{16}\.elf$/;
 
 async function servePayload(request: Request, env: Env, key: string): Promise<Response> {
   const immutable = HASHED_NAME.test(key);
+  if (immutable && (await isBlockedFile(env.DB, key))) {
+    return new Response("this version was blocked", { status: 410, headers: { "Cache-Control": "no-store", "Content-Type": "text/plain" } });
+  }
   const cacheControl = immutable
     ? "public, max-age=31536000, immutable, no-transform"
     : "no-store, no-transform";

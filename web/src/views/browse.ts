@@ -57,7 +57,8 @@ export const createBrowse: ViewFactory = ({ state, actions }) => {
   });
 
   function saveLabel(item: CatalogItem): string {
-    if (!savedCopy(item)) return "Save";
+    const copy = savedCopy(item);
+    if (!copy || copy.sha256 === item.newer?.sha256) return "Save";
     return isCurrent(item) ? "See saved copy" : "Update";
   }
 
@@ -68,7 +69,7 @@ export const createBrowse: ViewFactory = ({ state, actions }) => {
       name: item.name,
       description: item.description,
       note: item.notes ?? "",
-      facts: [item.release.version, formatSize(item.release.size), CATEGORY_NAMES[item.category]],
+      facts: [item.release.version, formatSize(item.release.size), CATEGORY_NAMES[item.category], ...(item.newer ? [`${item.newer.version} in Details`] : [])],
       status: firmwareStatus(item, state.reports, state.firmware, state.reportsFailed),
       firmware: state.firmware,
       warning: newVersionWarning(item, state.reports, state.firmware, state.reportsFailed),

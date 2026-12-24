@@ -1,4 +1,4 @@
--- Apply after worker/schema.sql. Every destructive admin action writes one row here.
+-- Apply after worker/schema.sql. Every admin action that changes something writes one row here.
 CREATE TABLE IF NOT EXISTS admin_audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   who TEXT NOT NULL,

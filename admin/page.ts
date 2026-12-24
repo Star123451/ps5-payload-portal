@@ -41,8 +41,24 @@ export interface AuditRow {
   created_at: number;
 }
 
+export interface ReleaseRow {
+  payload: string;
+  sha256: string;
+  url: string;
+  newest: boolean;
+}
+
+export interface BlockedRow {
+  sha256: string;
+  payload: string;
+  created_at: number;
+}
+
 export interface Dashboard {
   email: string;
+  /** Null when the live catalog can't be read. */
+  releases: ReleaseRow[] | null;
+  blocked: BlockedRow[];
   totals: { votes: number; networks: number };
   minNetworks: number;
   groups: GroupRow[];
@@ -91,6 +107,36 @@ function hidden(name: string, value: string): string {
   return `<input type="hidden" name="${esc(name)}" value="${esc(value)}">`;
 }
 
+function renderReleases(releases: ReleaseRow[] | null, blocked: BlockedRow[]): string {
+  const hashes = new Set(blocked.map((b) => b.sha256));
+  const rows = (releases ?? [])
+    .map(
+      (r) =>
+        `<tr><td>${esc(r.payload)}</td><td>${r.newest ? "Newest" : "Last tested"}</td><td><a href="${esc(r.url)}" rel="noreferrer">File</a></td>` +
+        `<td><code title="${esc(r.sha256)}">${esc(shortHash(r.sha256))}</code></td><td>` +
+        (hashes.has(r.sha256)
+          ? `<span class="warn">Blocked</span>`
+          : `<form method="post" action="/action">${hidden("action", "block")}${hidden("sha256", r.sha256)}<button class="danger">Block</button></form>`) +
+        `</td></tr>`,
+    )
+    .join("");
+  const list = blocked
+    .map(
+      (b) =>
+        `<tr><td>${esc(when(b.created_at))}</td><td>${esc(b.payload)}</td><td><code title="${esc(b.sha256)}">${esc(shortHash(b.sha256))}</code></td><td>` +
+        `<form method="post" action="/action">${hidden("action", "unblock")}${hidden("sha256", b.sha256)}<button>Unblock</button></form></td></tr>`,
+    )
+    .join("");
+  return (
+    `<h2>Published versions</h2>` +
+    (releases
+      ? `<table><tr><th>Payload@version</th><th>Role</th><th>Source</th><th>SHA-256</th><th>Action</th></tr>${rows}</table>`
+      : `<p class="warn">The live catalog can't be read right now.</p>`) +
+    `<h2>Blocked files</h2>` +
+    (blocked.length ? `<table><tr><th>When</th><th>Payload@version</th><th>SHA-256</th><th>Action</th></tr>${list}</table>` : `<p class="muted">None.</p>`)
+  );
+}
+
 /** `metrics` is finished HTML from admin/metrics.ts. */
 export function renderDashboard(d: Dashboard, metrics: string): string {
   const groups = d.groups
@@ -133,6 +179,7 @@ export function renderDashboard(d: Dashboard, metrics: string): string {
   const body =
     `<h1>Payload Portal admin</h1><p class="muted">Signed in as ${esc(d.email)}</p>` +
     metrics +
+    renderReleases(d.releases, d.blocked) +
     `<h2>Community votes</h2><p>${d.totals.votes} votes from ${d.totals.networks} networks.</p>` +
     `<h2>Votes by payload and firmware</h2>` +
     `<table><tr><th>Payload@version</th><th>Firmware</th><th>Works</th><th>Broken</th><th>Networks</th><th>Wide ranges</th><th>Status</th><th>Action</th></tr>${groups}</table>` +
@@ -145,16 +192,16 @@ export function renderDashboard(d: Dashboard, metrics: string): string {
   return layout("Payload Portal admin", body);
 }
 
-// Confirmation step: the same form re-posted with confirm=yes. Nothing is deleted on this page.
-export function renderConfirm(summary: string, fields: Record<string, string>): string {
+// Confirmation step: the same form re-posted with confirm=yes. Nothing changes on this page.
+export function renderConfirm(summary: string, fields: Record<string, string>, { title, button } = { title: "Confirm deletion", button: "Yes, delete" }): string {
   const inputs = Object.entries(fields)
     .map(([k, v]) => hidden(k, v))
     .join("");
   const body =
-    `<h1>Confirm deletion</h1><p>${esc(summary)}</p>` +
-    `<form method="post" action="/action">${inputs}${hidden("confirm", "yes")}<button class="danger">Yes, delete</button></form>` +
+    `<h1>${esc(title)}</h1><p>${esc(summary)}</p>` +
+    `<form method="post" action="/action">${inputs}${hidden("confirm", "yes")}<button class="danger">${esc(button)}</button></form>` +
     `<p><a href="/">Cancel</a></p>`;
-  return layout("Confirm deletion", body);
+  return layout(title, body);
 }
 
 export function renderResult(message: string): string {

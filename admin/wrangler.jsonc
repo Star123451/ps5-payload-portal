@@ -8,6 +8,8 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "portal-admin.mart.fyi", "custom_domain": true }],
+  // Only read, to list what is published. Blocking is recorded in D1.
+  "r2_buckets": [{ "binding": "PAYLOADS", "bucket_name": "payload-portal" }],
   "d1_databases": [
     {
       "binding": "DB",

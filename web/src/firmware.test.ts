@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { fallbackItem, fallbackText, firmwareRows, firmwareStatus, newVersionWarning, statusText, tallyLines } from "./firmware";
+import { fallbackItem, fallbackText, firmwareRows, firmwareStatus, newerItem, newerText, newVersionWarning, preferTested, statusText, tallyLines } from "./firmware";
 import type { CatalogItem, CommunityReports } from "./types";
 
 type Report = CatalogItem["firmware"][number];
@@ -153,6 +153,24 @@ describe("a release newer than its reports", () => {
   test("isn't called untested while the community reports are missing", () => {
     expect(newVersionWarning(updated(), {}, "14.00", true)).toBeNull();
     expect(newVersionWarning(updated(), {}, null, true)).toBeNull();
+  });
+
+  test("the last tested version is the default until a report says the new one works", () => {
+    const swapped = preferTested(updated(report("14.00", "works", "v1.2")));
+    expect(swapped.release).toEqual({ version: "v1.2", url: "https://example.com/old.elf", size: 2, sha256: "aa" });
+    expect(swapped.file).toBe("demo-aa.elf");
+    expect(firmwareStatus(swapped, {}, "14.00")).toMatchObject({ kind: "verified", result: "works" });
+    expect(newVersionWarning(swapped, {}, "13.20")).toBeNull();
+    expect(newerItem(swapped)).toEqual(item(report("14.00", "works", "v1.2")));
+    expect(newerText(swapped, {}, "14.00")).toBe("New version, untested on 14.00.");
+    expect(newerText(swapped, community({ "14.00": { works: 9, broken: 1 } }), "14.00")).toBe("New version. 9 of 10 say it works.");
+
+    // A bad report on the new version is one more reason to keep the old one.
+    expect(preferTested(updated(report("14.00", "works", "v1.2"), report("14.00", "broken"))).release.version).toBe("v1.2");
+    for (const same of [updated(report("14.00", "works", "v1.2"), report("13.20", "partial")), updated(), item()]) {
+      expect(preferTested(same)).toBe(same);
+      expect(newerText(same, {}, "14.00")).toBeNull();
+    }
   });
 
   test("the fallback is a payload of its own version, with no fallback of its own", () => {

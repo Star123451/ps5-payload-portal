@@ -43,7 +43,7 @@ if (flags.help) {
 }
 
 const ROOT = join(import.meta.dir, "..");
-const HELPERS = join(ROOT, "spike/payload/build");
+const HELPERS = join(ROOT, "helpers/build");
 const FIRMWARE = "14.00";
 const generated = new Map<string, Uint8Array<ArrayBuffer>>();
 
@@ -97,11 +97,16 @@ function addSampleReports(catalog: CatalogItem[], db: Database): void {
     item.firmware.push({ version, status, payload, evidence: `${item.source}/issues/1` });
 
   catalog.forEach((item, i) => {
+    item.firmware = [];
     switch (i % 9) {
       case 0: review(item, FIRMWARE, "partial"); break;
       case 2: review(item, FIRMWARE, "works"); vote(item, FIRMWARE, 41, 1); break;
       case 3: vote(item, FIRMWARE, 22, 3); vote(item, "12.00", 9, 0); review(item, "13.20", "works"); break;
-      case 4: review(item, FIRMWARE, "works", "v0.0.1"); break;
+      case 4: {
+        review(item, FIRMWARE, "works", "v0.0.1");
+        item.fallback = { version: "v0.0.1", url: `${item.source}/releases/download/v0.0.1/${item.id}.elf`, ...generateFile(item.id, 90_000) };
+        break;
+      }
       case 5: vote(item, FIRMWARE, 4, 11); break;
       case 6: review(item, FIRMWARE, "broken"); break;
       case 7: vote(item, FIRMWARE, 17, 0); break;
@@ -202,7 +207,7 @@ const server = Bun.serve({
       if (!mock) return new Response(null, { headers: { "x-no-loader": "1" } });
       return fetch(`http://127.0.0.1:${mock.port}/${url.search}`, { signal: request.signal });
     }
-    if (pathname === "/icon.svg") return file(join(ROOT, "spike/payload/icon/icon0.svg"));
+    if (pathname === "/icon.svg") return file(join(ROOT, "helpers/icon/icon0.svg"));
     if (pathname === "/catalog.json") return Response.json(catalog);
     if (pathname === "/api/reports") {
       if (flags["no-reports"] && request.method === "GET") return Response.json({ error: "reports unavailable" }, { status: 503 });
