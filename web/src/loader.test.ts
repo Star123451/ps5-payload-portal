@@ -383,3 +383,26 @@ describe("pure helpers", () => {
     expect(isPrivateAddress("10.0.0.256")).toBe(false);
   });
 });
+
+describe("iconInstalled", () => {
+  test.each([
+    ["installed", { ok: true, value: true }],
+    ["not installed", { ok: true, value: false }],
+    ["used by another app", { ok: false, reason: "helper-error", detail: "used by another app" }],
+    ["old", { ok: false, reason: "helper-error", detail: "expected 'install' or 'remove'" }],
+  ] as const)("reads the helper's answer: %s", async (icon, expected) => {
+    const m = createMock({ port: 0, icon });
+    mocks.push(m);
+    const loader = createLoader({ kind: "console" }, { origin: originOf(m), port: m.port });
+    expect(await loader.iconInstalled()).toEqual(expected as never);
+  });
+
+  test("follows an install and a removal", async () => {
+    const m = mockWith({});
+    const loader = createLoader({ kind: "console" }, { origin: originOf(m), port: m.port });
+    await loader.addIcon();
+    expect(await loader.iconInstalled()).toEqual({ ok: true, value: true });
+    await loader.removeIcon();
+    expect(await loader.iconInstalled()).toEqual({ ok: true, value: false });
+  });
+});

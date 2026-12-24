@@ -28,3 +28,16 @@ CREATE INDEX IF NOT EXISTS vote_events_network
 
 CREATE INDEX IF NOT EXISTS vote_events_asn
   ON vote_events (payload, firmware, asn, created_at);
+
+-- Anonymous daily counters. Each row is one combination of fields with a count. No identifiers, no times finer than a day.
+CREATE TABLE IF NOT EXISTS metrics (
+  day TEXT NOT NULL,
+  event TEXT NOT NULL,
+  device TEXT NOT NULL DEFAULT '',
+  firmware TEXT NOT NULL DEFAULT '',
+  payload TEXT NOT NULL DEFAULT '',
+  outcome TEXT NOT NULL DEFAULT '',
+  screen TEXT NOT NULL DEFAULT '',
+  n INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, event, device, firmware, payload, outcome, screen)
+) WITHOUT ROWID;

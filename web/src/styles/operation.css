@@ -60,6 +60,11 @@
   font-size: var(--text-lead);
 }
 
+.operation-wait {
+  margin-top: 0.3rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .operation-percent {
   margin-top: var(--space-4);
   font-size: var(--text-display);

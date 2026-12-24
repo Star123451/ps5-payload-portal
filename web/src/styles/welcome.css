@@ -1,0 +1,245 @@
+/* Covers the page but not the status bar, which the guide points at. */
+.welcome {
+  position: fixed;
+  inset: 0 0 var(--bar-height);
+  z-index: 1;
+  overflow-y: auto;
+  background: var(--spruce);
+}
+
+.welcome-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 100%;
+  /* Clears the status bar, which floats over the page outside the TV layout. */
+  padding: var(--space-3) var(--edge) 5rem;
+}
+
+.welcome h1 {
+  font-size: var(--text-title);
+  text-wrap: balance;
+}
+
+.welcome-lead {
+  text-wrap: balance;
+  font-size: var(--text-lead);
+}
+
+.welcome-actions {
+  display: flex;
+  flex: none;
+  gap: 1.4rem;
+}
+
+/* Room for either label, so nothing shifts when it changes. */
+.welcome-next.btn {
+  min-width: 8rem;
+}
+
+.welcome-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+}
+
+.welcome-tip {
+  color: var(--lichen);
+}
+
+.welcome-head {
+  display: grid;
+  gap: var(--space-1);
+}
+
+/* The controller. Its light shell and dark middle are what make it recognisable. */
+.pad {
+  display: block;
+  flex: 1 1 0;
+  width: 100%;
+  min-height: 12rem;
+}
+
+.pad-shell {
+  fill: var(--wool);
+}
+
+.pad-dark {
+  fill: var(--shade);
+  stroke: #2f6556;
+  stroke-width: 4;
+}
+
+.pad-shoulder {
+  fill: #cfc8b4;
+}
+
+.pad-trigger {
+  fill: #7f9688;
+}
+
+.pad-key {
+  fill: #e4dcc8;
+  stroke: #5d7a6e;
+  stroke-width: 3.5;
+}
+
+.pad-sign,
+.pad-strip,
+.pad-pill,
+.pad-detail,
+.pad-label path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pad-sign {
+  stroke: var(--spruce);
+  stroke-width: 4;
+}
+
+.pad-strip {
+  stroke: #8dbbdd;
+  stroke-width: 3.5;
+}
+
+.pad-pill {
+  stroke: #5d7a6e;
+  stroke-width: 11;
+}
+
+.pad-detail {
+  stroke: #5f7f73;
+  stroke-width: 5;
+}
+
+.pad-cap {
+  fill: var(--spruce);
+  stroke: var(--lichen);
+  stroke-width: 4;
+}
+
+.pad-dish {
+  fill: var(--baize);
+  stroke: var(--lichen);
+  stroke-width: 3;
+}
+
+/* A middle tone, because the lines cross both the light shell and the dark page. */
+.pad-label path {
+  stroke: #7f9d90;
+  stroke-width: 2.5;
+}
+
+.pad-label text {
+  fill: var(--lichen);
+  font-size: 27px;
+  font-weight: 600;
+}
+
+.pad-face {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.15s;
+}
+
+/* A tried button stays inked in, so it's easy to see which ones are left. */
+.is-tried .pad-key,
+.is-tried .pad-shoulder {
+  fill: #2f6556;
+  stroke: #2f6556;
+}
+
+.is-tried .pad-sign {
+  stroke: var(--wool);
+}
+
+.is-tried .pad-dish {
+  fill: var(--lichen);
+}
+
+.is-tried.pad-label text {
+  fill: var(--wool);
+}
+
+.is-pressed .pad-face {
+  transform: scale(1.2);
+}
+
+.is-pressed .pad-key,
+.is-pressed .pad-shoulder {
+  fill: var(--shade);
+  stroke: var(--wool);
+  stroke-width: 5;
+}
+
+.is-pressed .pad-dish {
+  fill: var(--wool);
+}
+
+.is-pressed.pad-label path {
+  stroke-width: 7;
+}
+
+.welcome-words {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.welcome-words .welcome-actions {
+  margin-top: var(--space-3);
+}
+
+.welcome-tile {
+  display: none;
+}
+
+@media (min-width: 900px) and (min-aspect-ratio: 3/2) {
+  .welcome {
+    overflow: hidden;
+  }
+
+  .welcome-page {
+    gap: 1.25rem;
+    height: 100%;
+    padding: 1.5rem var(--edge) 1.75rem;
+  }
+
+  /* The controller takes the full height; its top left corner is free for the title. */
+  .welcome-head {
+    position: absolute;
+    max-width: 26rem;
+  }
+
+  .welcome-ask {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5rem;
+    padding: 0 9rem 0 var(--edge);
+  }
+
+  .welcome-words {
+    max-width: 56rem;
+    gap: 1.25rem;
+  }
+
+  /* The icon as it will look on the console's home screen. */
+  .welcome-tile {
+    display: grid;
+    flex: none;
+    justify-items: center;
+    gap: 1rem;
+    font-size: var(--text-lead);
+    font-weight: 600;
+  }
+
+  .welcome-tile i {
+    width: 19rem;
+    height: 19rem;
+    border-radius: 2rem;
+    background: url("../../../spike/payload/icon/icon0.svg") center / cover;
+  }
+}

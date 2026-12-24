@@ -1,5 +1,7 @@
 import type { AppContext, View } from "../app-types";
 import { glyph, h, setText } from "../dom";
+import { activationGrace } from "../input";
+import { isIconIdTaken } from "../store";
 
 const FIRMWARE = /^\d{1,2}\.\d{2}$/;
 
@@ -13,7 +15,7 @@ export function createConnect(context: AppContext): View {
   parts.push(createIcon(context));
 
   const threads = looseThreads();
-  const element = h("div", { class: "connect" }, h("div", { class: "connect-main" }, h("button", { class: "btn connect-back", type: "button", click: () => context.actions.back() }, glyph("back"), "Back"), ...parts.map((part) => part.element)), threads);
+  const element = h("div", { class: "connect" }, h("div", { class: "connect-main" }, h("button", { class: "btn connect-back", type: "button", click: () => context.actions.back() }, glyph("back"), "Back"), ...parts.map((part) => part.element), h("p", { class: "dim connect-counting" }, "We count visits, launches and saves by firmware and payload, never who you are.")), threads);
   return {
     element,
     update() {
@@ -31,8 +33,9 @@ function createStatus({ state, actions }: AppContext): View {
     : ["Compare the address below with the one on the PS5. It can change after a restart.", "Check that the PS5 is on and that this device uses the same network.", "On the PS5, run your jailbreak and wait until it says elfldr has loaded.", "Choose Check again."]
   ).map((step) => h("li", null, step)));
   const check = h("button", { class: "btn primary", type: "button", "data-focus-default": state.onConsole, click: () => state.loaderStatus.state !== "checking" && void actions.connect() }, "Check again");
+  const guide = h("button", { class: "btn", type: "button", hidden: !state.onConsole, click: () => actions.openWelcome() }, "How to use this");
   return {
-    element: h("section", { class: "connect-status" }, title, text, steps, check),
+    element: h("section", { class: "connect-status" }, title, text, steps, h("div", { class: "connect-row" }, check, guide)),
     update() {
       const { loaderStatus: status, loader } = state;
       const failed = status.state === "failed";
@@ -136,35 +139,33 @@ function createFirmware({ state, actions }: AppContext): View {
   };
 }
 
+const ICON_TEXT = {
+  offer: "Adds a Payload Portal icon that opens this page. On firmware 13.00 and later, leftover icons from other homebrew can appear with it.",
+  installed: "The Payload Portal icon is in your Media tab.",
+  taken: "Another app on this console uses the same ID, so the icon can't be added or removed from here.",
+};
+
 function createIcon({ state, actions }: AppContext): View {
-  const add = h("button", { class: "btn", type: "button", click: () => idle() && void actions.addIcon() }, "Add icon");
+  const text = h("p", { class: "connect-icon-text dim" });
+  const add = h("button", { class: "btn", type: "button", click: () => idle() && void actions.addIcon() });
   const remove = h("button", { class: "btn", type: "button", click: () => idle() && void actions.removeIcon() }, "Remove icon");
-  const status = h("p", { role: "status" });
   const idle = () => state.operation?.outcome !== "working";
-  const element = h(
-    "section",
-    { class: "connect-icon" },
-    h("h2", null, "Home screen icon"),
-    h("p", { class: "dim" }, "Adds a Payload Portal icon that opens this page. On firmware 13.00 and later, leftover icons from other homebrew can appear with it."),
-    h("div", { class: "connect-row" }, add, remove),
-    status,
-  );
+  const element = h("section", { class: "connect-icon" }, h("h2", null, "Home screen icon"), text, h("div", { class: "connect-row" }, add, remove));
   return {
     element,
     update() {
       element.hidden = state.loaderStatus.state !== "ready" || state.loader?.mode === "tab";
-      const { operation } = state;
-      const current = operation?.kind === "add-icon" || operation?.kind === "remove-icon" ? operation : null;
-      const adding = current?.kind === "add-icon";
-      const leftovers = /icon removed, but files remain in (.+)$/.exec(current?.detail ?? "")?.[1];
+      const installed = state.iconInstalled;
+      setText(text, installed ? ICON_TEXT.installed : installed === null && isIconIdTaken(state) ? ICON_TEXT.taken : ICON_TEXT.offer);
+      // Both buttons keep their places, so an answer that arrives late never puts another action under a press.
+      setText(add, installed ? "Add it again" : "Add icon");
+      add.classList.toggle("quiet", installed === true);
+      if (installed === false && document.activeElement === remove) {
+        add.focus({ preventScroll: true });
+        activationGrace.arm();
+      }
+      remove.hidden = installed === false;
       for (const button of [add, remove]) button.setAttribute("aria-disabled", String(!idle()));
-      if (!current) setText(status, "");
-      else if (current.outcome === "working") setText(status, adding ? "Adding the icon. This takes about 15 seconds." : "Removing the icon.");
-      else if (leftovers) setText(status, `The icon was removed, but some files are still on the console in ${leftovers}.`);
-      else if (current.reason === "connection-lost") setText(status, `The connection dropped, so we can't tell if the icon was ${adding ? "added" : "removed"}. Look at the home screen.`);
-      else if (current.outcome === "failed") setText(status, `The icon wasn't ${adding ? "added" : "removed"}: ${current.detail}`);
-      else setText(status, adding ? "The console accepted the icon. Look for it on the home screen." : "The icon was removed.");
-      status.classList.toggle("connect-error", current?.outcome === "failed" && !leftovers);
     },
   };
 }

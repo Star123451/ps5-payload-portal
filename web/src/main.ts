@@ -2,18 +2,20 @@ import type { AppContext, LoaderStatus, Route, View } from "./app-types";
 import { glyph, h, setText, TV_LAYOUT } from "./dom";
 import { activationGrace, startInput } from "./input";
 import { detectConsole } from "./loader";
-import { createStore, hasDialog, neighbourCategory } from "./store";
+import { createStore, hasDialog, holdsBack, isIconWork, neighbourCategory } from "./store";
+import { startMetrics } from "./metrics";
 import { createBrowse } from "./views/browse";
 import { createConnect } from "./views/connect";
 import { createDetail } from "./views/detail";
 import { createOperation } from "./views/operation";
 import { createSaved } from "./views/saved";
+import { createWelcome } from "./views/welcome";
 
 const VIEWS = { browse: createBrowse, detail: createDetail, saved: createSaved, connect: createConnect };
 
 // The PS5 browser blocks HTTPS pages from calling the loader over HTTP. The marker stops a loop if HTTP is forced back to HTTPS.
 const needsHttp = detectConsole(navigator.userAgent) !== null && location.protocol === "https:" && !location.search.includes("http=1");
-if (needsHttp) location.replace(`http://${location.host}/?http=1${location.hash}`);
+if (needsHttp) location.replace(`http://${location.host}/?http=1${location.search.replace("?", "&")}${location.hash}`);
 else start();
 
 function start(): void {
@@ -21,10 +23,13 @@ function start(): void {
   const { context } = store;
   const { state, actions } = context;
 
+  // Added here because Bun's HTML bundler insists on resolving a link to a file that only exists in the built site.
+  document.head.append(h("link", { rel: "icon", type: "image/svg+xml", href: "/icon.svg" }));
   const main = h("main", { class: "shell-view" });
   const bar = createBar(context);
   const overlay = createOperation(context);
-  document.body.append(h("div", { class: "shell" }, main, bar.element, overlay.element));
+  const guide = createWelcome(context);
+  document.body.append(h("div", { class: "shell" }, main, bar.element, guide.element, overlay.element));
 
   let mounted: { key: string; view: View } | null = null;
   // Browse stays alive while other pages show, so its list keeps its place.
@@ -36,7 +41,7 @@ function start(): void {
   // The browser's own scroll restoration would run before the page it belongs to is back.
   history.scrollRestoration = "manual";
 
-  const activeView = () => (overlay.element.hidden ? mounted?.view : overlay);
+  const activeView = () => (!overlay.element.hidden ? overlay : state.welcome ? guide : mounted?.view);
 
   const isVisible = (element: HTMLElement | null | undefined): element is HTMLElement => !!element?.isConnected && element.getClientRects().length > 0;
 
@@ -86,18 +91,22 @@ function start(): void {
     view.update();
     document.title = pageTitle(route, context);
     scrollTo(0, view === browse ? browseScroll : 0);
-    if (overlay.element.hidden && (navigated || TV_LAYOUT.matches)) focusInto(view);
+    if (overlay.element.hidden && !state.welcome && (navigated || TV_LAYOUT.matches)) focusInto(view);
   }
 
   function render(): void {
     if (!state.catalog.length) return;
     mount();
+    const wasGuided = !guide.element.hidden;
+    guide.update();
     const wasOpen = !overlay.element.hidden;
     if (!wasOpen) beforeOverlay = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     overlay.update();
     const isOpen = !overlay.element.hidden;
-    main.inert = isOpen;
-    bar.element.inert = isOpen;
+    main.inert = isOpen || state.welcome;
+    bar.element.inert = isOpen || state.welcome;
+    guide.element.inert = isOpen;
+    if (wasGuided && !state.welcome && !isOpen && mounted) focusInto(mounted.view);
     if (wasOpen && !isOpen) {
       if (beforeOverlay !== document.body && isVisible(beforeOverlay)) beforeOverlay.focus({ preventScroll: true });
       else if (mounted) focusInto(mounted.view);
@@ -123,10 +132,11 @@ function start(): void {
   }
 
   const stepCategory = (step: 1 | -1) => {
-    if (state.route.name === "browse" && overlay.element.hidden) actions.navigate({ name: "browse", category: neighbourCategory(state.route.category, step) });
+    if (state.route.name === "browse" && activeView() === mounted?.view) actions.navigate({ name: "browse", category: neighbourCategory(state.route.category, step) });
   };
   startInput({
-    onBack: () => actions.back(),
+    restingCursor: detectConsole(navigator.userAgent) !== null,
+    onBack: () => (activeView() === guide ? guide.back() : actions.back()),
     onPrevious: () => stepCategory(-1),
     onNext: () => stepCategory(1),
     onSecondary: () => activeView()?.secondary?.run(),
@@ -135,10 +145,11 @@ function start(): void {
   // On the PS5, Cross does nothing while no element has focus, and clicking an empty spot takes focus away.
   document.addEventListener("click", () => {
     if (!TV_LAYOUT.matches || document.activeElement !== document.body || !mounted) return;
-    if (overlay.element.hidden) focusInto(mounted.view);
+    if (overlay.element.hidden) focusInto(state.welcome ? guide : mounted.view);
     else overlay.element.querySelector<HTMLElement>(".btn")?.focus();
   });
   store.subscribe(render);
+  startMetrics(store);
   bar.update(null);
   void load();
 }
@@ -149,7 +160,9 @@ function pageTitle(route: Route, { state }: AppContext): string {
 }
 
 function loaderText(status: LoaderStatus, { state }: AppContext): string {
-  const { loader } = state;
+  const { loader, operation } = state;
+  // Explains why nothing else can run after its dialog was closed.
+  if (operation?.outcome === "working" && isIconWork(operation) && !hasDialog(operation)) return operation.kind === "add-icon" ? "Still adding the icon" : "Still removing the icon";
   switch (status.state) {
     case "not-set":
       return "Connect your PS5";
@@ -188,9 +201,9 @@ function createBar(context: AppContext): { element: HTMLElement; update(view: Vi
       setText(firmware, state.firmware ? `Firmware ${state.firmware}` : "Firmware not set");
       dot.dataset.state = state.loaderStatus.state;
       const { operation, route } = state;
-      const canLeave = operation && hasDialog(operation) ? operation.outcome !== "working" || operation.kind === "run" || operation.kind === "run-saved" : route.name !== "browse" || route.category !== null || history.state?.inApp;
+      const canLeave = operation && hasDialog(operation) ? !holdsBack(operation) : state.welcome || route.name !== "browse" || route.category !== null || history.state?.inApp;
       backHint.hidden = !canLeave;
-      categoryHint.hidden = route.name !== "browse" || (operation !== null && hasDialog(operation));
+      categoryHint.hidden = state.welcome || route.name !== "browse" || (operation !== null && hasDialog(operation));
       secondaryHint.hidden = !view?.secondary;
       tertiaryHint.hidden = !view?.tertiary;
       setText(secondary, view?.secondary?.label ?? "");

@@ -8,6 +8,10 @@ const MAX_REQUEST_URL = 1024;
 const LISTEN_MS = 10_000;
 /** saver.elf reports only at 25/50/75/100 % and gives up a network read after 30 s, so a helper can be silent this long. */
 const HELPER_STALL_MS = 180_000;
+/** The icon question only improves what is shown, so it must not hold up what the person asks for next. */
+const ICON_STATUS_STALL_MS = 8_000;
+/** The failure detail when other homebrew has our app ID. */
+export const ICON_ID_TAKEN = "used by another app";
 /** Chrome's local network prompt can hold the first request until the visitor answers it. */
 const REMOTE_CHECK_MS = 45_000;
 /** Keeps the start, where elfldr reports its errors, and the end, where helpers report results. */
@@ -195,12 +199,14 @@ export function createLoader(target: Target, options: LoaderOptions = {}): Loade
     onText?: (chunk: string) => void;
     /** A problem starting with this text means the item was already absent, which the caller treats as success. */
     absentPrefix?: string;
+    /** Overrides how long the helper may stay silent. */
+    stallMs?: number;
   }
 
   /** Helpers print their result on stdout, so a successful run must contain the success marker. */
   function helper(script: "saver" | "icon", args: string, success: string, options: HelperOptions = {}): Promise<Result<string>> {
     return locked<string>(async () => {
-      const result = await exchange(withArgs(`${origin}/p/${script}.elf`, args), { stallMs: helperStallMs, onText: options.onText });
+      const result = await exchange(withArgs(`${origin}/p/${script}.elf`, args), { stallMs: options.stallMs ?? helperStallMs, onText: options.onText });
       if (!result.ok) return result;
       const error = findElfldrError(result.text);
       if (error) return failure("loader-error", error);
@@ -294,6 +300,14 @@ export function createLoader(target: Target, options: LoaderOptions = {}): Loade
     async remove(id) {
       // saver.elf reports "not saved" when the id is already absent, which is the state a removal aims for.
       return voided(await helper("saver", `delete ${id}`, "[saver] OK: deleted ", { absentPrefix: "not saved" }));
+    },
+
+    async iconInstalled() {
+      const result = await helper("icon", "status", "[icon] OK: ", { stallMs: Math.min(helperStallMs, ICON_STATUS_STALL_MS) });
+      if (!result.ok) return result;
+      const answer = /^\[icon\] OK: (.+)$/m.exec(result.value)?.[1].trim();
+      if (answer === "installed" || answer === "not installed") return { ok: true, value: answer === "installed" };
+      return failure("helper-error", answer ?? "icon gave no result");
     },
 
     async addIcon() {

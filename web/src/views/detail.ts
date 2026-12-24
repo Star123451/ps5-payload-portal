@@ -1,11 +1,19 @@
 import type { AppContext, View } from "../app-types";
 import { drawCloth } from "../cloth";
-import { formatSize, glyph, h } from "../dom";
+import { fallbackItem, fallbackText, newVersionWarning } from "../firmware";
+import { formatSize, glyph, h, setText } from "../dom";
 import type { CatalogItem, SavedPayload } from "../types";
+import { webPageUrl } from "../web-page";
 import { createFirmwareTable } from "./firmware-table";
 import { scrollWithArrows } from "./scroll";
 import { createVoting } from "./voting";
-import { webPageLink } from "./web-page";
+import { updateWebPageLink, webPageLink } from "./web-page";
+
+const WEB_PAGE_HINTS = {
+  waiting: "Its web page isn't ready yet",
+  ready: "Its web page is ready",
+  "no-answer": "It never answered after the last run",
+};
 
 export function createDetail(context: AppContext): View {
   const { route, catalog } = context.state;
@@ -35,6 +43,11 @@ function createPage(context: AppContext, item: CatalogItem): View {
   const save = h("button", { class: "btn", type: "button", "data-focus-key": "save", click: () => save.getAttribute("aria-disabled") !== "true" && void actions.save(item) });
   const run = h("button", { class: "btn primary", type: "button", "data-focus-default": true, "data-focus-key": "run", click: () => run.getAttribute("aria-disabled") !== "true" && void actions.run(item) }, "Run");
   const web = h("div", { class: "detail-web" });
+  const older = fallbackItem(item);
+  const olderVoting = older && createVoting(context, older, true);
+  const runOlder = older && h("button", { class: "btn", type: "button", "data-focus-key": "run-older", click: () => runOlder?.getAttribute("aria-disabled") !== "true" && void actions.run(older) }, `Run ${older.release.version} instead`);
+  const olderReport = h("p", { class: "dim" });
+  const warning = h("p", { class: "detail-warning" });
   const facts: [string, Node | string][] = [
     ["Version", item.release.version],
     ["Size", formatSize(item.release.size)],
@@ -46,7 +59,7 @@ function createPage(context: AppContext, item: CatalogItem): View {
   // The console's browser has no tabs worth relying on, and its Back button returns here.
   facts.push(["Source", h("a", { href: item.source, target: state.onConsole ? null : "_blank", rel: "noreferrer" }, item.source.replace(/^https?:\/\/(www\.)?(github\.com\/)?/, ""))]);
 
-  const reports = h("section", { class: "detail-reports" }, table.element, voting.element, h("dl", { class: "detail-facts" }, ...facts.map(([name, value]) => h("div", null, h("dt", null, name), h("dd", null, value)))));
+  const reports = h("section", { class: "detail-reports" }, table.element, voting.element, olderVoting?.element, h("dl", { class: "detail-facts" }, ...facts.map(([name, value]) => h("div", null, h("dt", null, name), h("dd", null, value)))));
   const stopScrolling = scrollWithArrows(reports, "Firmware reports and facts");
 
   const element = h(
@@ -59,36 +72,47 @@ function createPage(context: AppContext, item: CatalogItem): View {
       h("h1", null, item.name),
       h("p", { class: "detail-description" }, item.description),
       item.notes && h("p", { class: "detail-note" }, h("strong", null, "Before you run it: "), item.notes),
-      h("div", { class: "detail-actions" }, run, save, web),
+      warning,
+      h("div", { class: "detail-actions" }, run, save, runOlder && h("div", { class: "detail-older" }, runOlder, olderReport), web),
     ),
     reports,
     cloth,
   );
 
-  let webUrl = "";
+  let link: HTMLAnchorElement | null = null;
+  const hint = h("p", { class: "dim" });
   return {
     element,
     update() {
       table.update();
       voting.update();
+      olderVoting?.update();
       const own = state.saved?.find((entry) => entry.id === item.id);
       const current = own !== undefined && isCurrent(own, item);
       save.hidden = state.loader?.mode === "tab";
-      save.textContent = current ? "Saved" : own ? `Update to ${item.release.version}` : "Save";
+      save.textContent = current ? "Saved" : own ? "Update" : "Save";
       const working = state.operation?.outcome === "working";
       run.setAttribute("aria-disabled", String(working));
+      runOlder?.setAttribute("aria-disabled", String(working));
+      const news = newVersionWarning(item, state.reports, state.firmware, state.reportsFailed);
+      setText(warning, news ?? "");
+      warning.hidden = news === null;
+      setText(olderReport, fallbackText(item, state.reports, state.firmware, state.reportsFailed) ?? "");
       save.setAttribute("aria-disabled", String(working || current));
-      const link = webPageLink(context, item);
-      if ((link?.href ?? "") !== webUrl) {
-        webUrl = link?.href ?? "";
-        web.replaceChildren(...(link ? [link, h("p", { class: "dim" }, "Run it first")] : []));
-      }
+      if (!link) {
+        link = webPageLink(context, item);
+        if (link) web.replaceChildren(link, hint);
+      } else link.href = webPageUrl(state.loader, item) ?? link.href;
+      const webPage = state.operation?.payloadId === item.id ? state.operation.webPage : undefined;
+      if (link) updateWebPageLink(link, webPage);
+      setText(hint, webPage ? WEB_PAGE_HINTS[webPage] : "Run it first");
       web.hidden = !link;
     },
     destroy() {
       stopScrolling();
       table.destroy?.();
       voting.destroy?.();
+      olderVoting?.destroy?.();
     },
   };
 }

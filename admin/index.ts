@@ -2,6 +2,7 @@
 // Cloudflare Access JWT. The verified email is the only identity recorded.
 
 import { type Access, type AccessEnv, authorize, createAccess } from "./access";
+import { loadMetrics, loadPayloadMetrics, parsePeriod, renderMetrics, renderPayloadMetrics } from "./metrics";
 import {
   type Dashboard,
   type EventRow,
@@ -209,10 +210,17 @@ export async function handle(request: Request, env: AdminEnv, deps: AdminDeps): 
     return auth.status === 503 ? plain(503, "Admin is not configured.") : plain(401, "Unauthorized.");
   }
 
-  const { pathname } = new URL(request.url);
+  const { pathname, searchParams } = new URL(request.url);
 
   if (request.method === "GET" && pathname === "/") {
-    return html(renderDashboard(await loadDashboard(env, auth.email)));
+    const period = parsePeriod(searchParams.get("days"));
+    const payload = searchParams.get("payload");
+    if (payload !== null) {
+      if (!PAYLOAD_RE.test(payload)) return html(renderError("Invalid payload@version."), 400);
+      return html(renderPayloadMetrics(payload, await loadPayloadMetrics(env.DB, payload, period, deps.now()), period));
+    }
+    const [dashboard, metrics] = await Promise.all([loadDashboard(env, auth.email), loadMetrics(env.DB, period, deps.now())]);
+    return html(renderDashboard(dashboard, renderMetrics(metrics, period)));
   }
   if (request.method === "POST" && pathname === "/action") {
     if (!sameOrigin(request)) return plain(403, "Cross-origin request refused.");

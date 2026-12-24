@@ -82,7 +82,7 @@ function when(ms: number): string {
   return new Date(ms).toISOString();
 }
 
-function layout(title: string, body: string): string {
+export function layout(title: string, body: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow">` +
     `<title>${esc(title)}</title><style>${STYLE}</style></head><body>${body}</body></html>`;
 }
@@ -91,7 +91,8 @@ function hidden(name: string, value: string): string {
   return `<input type="hidden" name="${esc(name)}" value="${esc(value)}">`;
 }
 
-export function renderDashboard(d: Dashboard): string {
+/** `metrics` is finished HTML from admin/metrics.ts. */
+export function renderDashboard(d: Dashboard, metrics: string): string {
   const groups = d.groups
     .map((g) => {
       const status = g.networks < d.minNetworks ? `<span class="warn">below public threshold (${d.minNetworks})</span>` : "public";
@@ -131,7 +132,8 @@ export function renderDashboard(d: Dashboard): string {
 
   const body =
     `<h1>Payload Portal admin</h1><p class="muted">Signed in as ${esc(d.email)}</p>` +
-    `<h2>Totals</h2><p>${d.totals.votes} votes from ${d.totals.networks} networks.</p>` +
+    metrics +
+    `<h2>Community votes</h2><p>${d.totals.votes} votes from ${d.totals.networks} networks.</p>` +
     `<h2>Votes by payload and firmware</h2>` +
     `<table><tr><th>Payload@version</th><th>Firmware</th><th>Works</th><th>Broken</th><th>Networks</th><th>Wide ranges</th><th>Status</th><th>Action</th></tr>${groups}</table>` +
     `<h2>Wide ranges</h2>` +

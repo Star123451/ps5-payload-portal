@@ -64,6 +64,7 @@ beforeEach(() => {
   db.exec(SCHEMA);
   env = {
     DB: sqliteD1(db),
+    PAYLOADS: { get: async () => null },
     ASSETS: { fetch: async () => Response.json(CATALOG) },
     MIN_NETWORKS: "1",
     VOTE_SECRET: "test-secret",

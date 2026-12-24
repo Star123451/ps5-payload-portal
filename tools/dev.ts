@@ -12,8 +12,9 @@ const HELP = `Usage: bun tools/dev.ts [options]
   --port N      port to serve on (default 8787, 0 picks a free one)
   --sample      add invented firmware reports, reviewed and community
   --no-reports  answer 503 when the page asks for community reports
-  --many        serve 60 generated payloads instead of dist/catalog.json
+  --many        serve 60 generated payloads instead of catalog.json
   --saved       start with three saved payloads, one of them outdated
+  --icon        start with the home screen icon already installed
   --no-loader   act like a console whose loader isn't running
   --slow        slow down the loader's output
   --fail        make every payload fail to start
@@ -29,6 +30,7 @@ const { values: flags } = parseArgs({
     "no-reports": { type: "boolean", default: false },
     many: { type: "boolean", default: false },
     saved: { type: "boolean", default: false },
+    icon: { type: "boolean", default: false },
     "no-loader": { type: "boolean", default: false },
     slow: { type: "boolean", default: false },
     fail: { type: "boolean", default: false },
@@ -128,13 +130,14 @@ function asD1(db: Database): D1Database {
   };
 }
 
-const catalog: CatalogItem[] = flags.many ? generateCatalog() : await Bun.file(join(ROOT, "dist/catalog.json")).json();
+const catalog: CatalogItem[] = flags.many ? generateCatalog() : await Bun.file(join(ROOT, "catalog.json")).json();
 const db = new Database(":memory:");
 db.exec(await Bun.file(join(ROOT, "worker/schema.sql")).text());
 if (flags.sample) addSampleReports(catalog, db);
 
 const env: ReportsEnv = {
   DB: asD1(db),
+  PAYLOADS: { get: async () => null },
   ASSETS: { fetch: async () => Response.json(catalog) },
   MIN_NETWORKS: "5",
   VOTE_SECRET: "local development only",
@@ -151,7 +154,7 @@ function sampleOutput(fileName: string) {
   };
 }
 
-const mock = flags["no-loader"] ? null : createMock({ port: 0, slow: flags.slow, fail: flags.fail, output: sampleOutput });
+const mock = flags["no-loader"] ? null : createMock({ port: 0, slow: flags.slow, fail: flags.fail, icon: flags.icon ? "installed" : undefined, output: sampleOutput });
 
 /** Sends the page's elfldr calls to this server; a real loader on port 9021 is never contacted. */
 const SHIM = `const realFetch = window.fetch;
@@ -199,6 +202,7 @@ const server = Bun.serve({
       if (!mock) return new Response(null, { headers: { "x-no-loader": "1" } });
       return fetch(`http://127.0.0.1:${mock.port}/${url.search}`, { signal: request.signal });
     }
+    if (pathname === "/icon.svg") return file(join(ROOT, "spike/payload/icon/icon0.svg"));
     if (pathname === "/catalog.json") return Response.json(catalog);
     if (pathname === "/api/reports") {
       if (flags["no-reports"] && request.method === "GET") return Response.json({ error: "reports unavailable" }, { status: 503 });

@@ -2,7 +2,7 @@
  * Local stand-in for elfldr plus the portal's saver and icon helpers, so the web app can be
  * exercised without a PS5. Speaks the same GET /?uri= protocol and the same log lines.
  *
- * Usage: bun tools/mock-loader.ts [--port N] [--slow] [--fail] [--files DIR]
+ * Usage: bun tools/mock-loader.ts [--port N] [--slow] [--fail] [--icon-delay SECONDS] [--icon STATUS] [--files DIR]
  */
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
@@ -26,6 +26,10 @@ export interface MockOptions {
   slow?: boolean;
   /** Answer every non-helper payload with a fetch error, as a failing elfldr would. */
   fail?: boolean;
+  /** How long icon.elf works before it reports back. A real console takes about 15 s. Default 0. */
+  iconDelayMs?: number;
+  /** What icon.elf's status command answers first; installing and removing change it. "old" is a helper without that command. */
+  icon?: "installed" | "not installed" | "used by another app" | "old";
   /** Files served from /p/<name>, standing in for the portal's hosted payloads. */
   files?: Record<string, Uint8Array>;
   /** Replaces a run's raw output with custom text, keyed by the payload file name (e.g. "hello.elf"). */
@@ -96,6 +100,7 @@ function streamed(task: (sink: Sink) => Promise<void>): Response {
 export function createMock(options: MockOptions = {}): Mock {
   const files = options.files ?? {};
   const saved = new Map<string, Saved>();
+  let iconStatus = options.icon ?? "not installed";
   const slowMs = options.slow ? 50 : 0;
 
   /** Streams bytes in small chunks so UTF-8 and NUL bytes can split across reads. */
@@ -159,13 +164,19 @@ export function createMock(options: MockOptions = {}): Mock {
     sink.write(`[saver] ERROR: expected save, list or delete (${argv.length})\n`);
   }
 
-  function icon(argv: string[], sink: Sink): void {
+  async function icon(argv: string[], sink: Sink): Promise<void> {
     const [command] = argv;
     if (command === "install") {
       sink.write("[icon] step: write files\n");
+      if (options.iconDelayMs) await sleep(options.iconDelayMs);
+      if (iconStatus !== "old") iconStatus = "installed";
       sink.write("[icon] OK: install accepted\n");
     } else if (command === "remove") {
+      if (options.iconDelayMs) await sleep(options.iconDelayMs);
+      if (iconStatus !== "old") iconStatus = "not installed";
       sink.write("[icon] OK: icon removed\n");
+    } else if (command === "status" && iconStatus !== "old") {
+      sink.write(`[icon] OK: ${iconStatus}\n`);
     } else {
       sink.write("[icon] ERROR: expected 'install' or 'remove'\n");
     }
@@ -209,7 +220,7 @@ export function createMock(options: MockOptions = {}): Mock {
     }
     if (name === "icon.elf") {
       return streamed(async (sink) => {
-        icon(argv, sink);
+        await icon(argv, sink);
         sink.close();
       });
     }
@@ -242,6 +253,8 @@ export function createMock(options: MockOptions = {}): Mock {
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: options.port ?? 9021,
+    // Bun drops connections that are quiet for 10 s, which an icon install or a running payload can be.
+    idleTimeout: 0,
     fetch(request) {
       const url = new URL(request.url);
       if (url.pathname === "/" && url.searchParams.has("uri")) {
@@ -270,6 +283,8 @@ if (import.meta.main) {
       port: { type: "string" },
       slow: { type: "boolean", default: false },
       fail: { type: "boolean", default: false },
+      "icon-delay": { type: "string", default: "0" },
+      icon: { type: "string" },
       files: { type: "string" },
     },
   });
@@ -285,6 +300,8 @@ if (import.meta.main) {
     port: values.port === undefined ? undefined : Number(values.port),
     slow: values.slow,
     fail: values.fail,
+    iconDelayMs: Number(values["icon-delay"]) * 1000,
+    icon: values.icon as MockOptions["icon"],
     files,
   });
   console.log(`mock elfldr listening on 127.0.0.1:${mock.port}`);

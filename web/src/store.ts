@@ -1,6 +1,8 @@
 import type { Actions, AppContext, AppState, Category, Operation, OperationKind, Route } from "./app-types";
-import { createLoader, detectConsole, isPrivateAddress } from "./loader";
+import { createLoader, detectConsole, isPrivateAddress, ICON_ID_TAKEN } from "./loader";
+import { iconLeftovers } from "./messages";
 import { createReportsFeed } from "./reports";
+import { pageAnswers, watchWebPage, webPageUrl } from "./web-page";
 import type { CatalogItem, Loader, Result, SavedPayload, Vote, VoteRequest } from "./types";
 
 const CATEGORIES: Record<Category, true> = { files: true, games: true, networking: true, system: true, utilities: true };
@@ -39,10 +41,43 @@ export function routeHash(route: Route): string {
   }
 }
 
-/** Deletes show on their row and icon work on the connection page, so of those only a failed delete needs a dialog. */
-export function hasDialog({ kind, outcome }: Operation): boolean {
-  if (kind === "remove") return outcome === "failed";
-  return kind !== "add-icon" && kind !== "remove-icon";
+/** Operations whose dialog the person closed before everything about them was known. */
+const putAway = new WeakSet<Operation>();
+/** Launches that found the payload's web page already answering, so an earlier copy was running. */
+const olderCopy = new WeakSet<Operation>();
+
+/** Stores whose console has other homebrew under our app ID, so we can neither add nor remove an icon. */
+const takenId = new WeakSet<AppState>();
+
+export const isIconIdTaken = (state: AppState) => takenId.has(state);
+
+/** What a run was started with, which is not always the version the catalog lists. */
+const launchedItems = new WeakMap<Operation, CatalogItem>();
+
+export function operationItem(state: AppState, operation: Operation): CatalogItem | undefined {
+  return launchedItems.get(operation) ?? state.catalog.find((entry) => entry.id === operation.payloadId);
+}
+
+export const hadOlderCopy = (operation: Operation) => olderCopy.has(operation);
+
+/** A delete shows on its row, so only a failed one needs a dialog. */
+export function hasDialog(operation: Operation): boolean {
+  if (operation.kind === "remove") return operation.outcome === "failed";
+  // An icon result was asked for and comes back. A payload that is merely starting its web page doesn't interrupt again.
+  return !putAway.has(operation) || (isIconWork(operation) && operation.outcome !== "working");
+}
+
+export function isIconWork({ kind }: Operation): boolean {
+  return kind === "add-icon" || kind === "remove-icon";
+}
+
+export function isLaunch({ kind }: Operation): boolean {
+  return kind === "run" || kind === "run-saved";
+}
+
+/** Listening to a payload can stop at any time. A download or an icon can't be called off, so Back does nothing. */
+export function holdsBack(operation: Operation): boolean {
+  return operation.outcome === "working" && !isLaunch(operation);
 }
 
 function safeDecode(text: string): string {
@@ -108,9 +143,13 @@ export function createStore(): Store {
     votes: recallVotes(),
     launched: recallLaunched(),
     operation: null,
+    // The icon's link carries this mark, so a visit through it is proof enough.
+    iconInstalled: ps5 && new URLSearchParams(location.search).get("from") === "icon" ? true : null,
+    welcome: ps5 !== null && recall("welcomed") !== true,
   };
 
   let stopListening: AbortController | null = null;
+  let stopWatching: (() => void) | null = null;
   /** The loader takes one request at a time, so what the user asks for waits for our own checks instead of failing as busy. */
   let background: Promise<unknown> = Promise.resolve();
   let frame = 0;
@@ -142,8 +181,27 @@ export function createStore(): Store {
     }
   }
 
+  const iconMatters = () => state.onConsole && state.iconInstalled === null && state.loaderStatus.state === "ready" && (state.welcome || state.route.name === "connect");
+  let iconAsked = false;
+
+  /**
+   * Finds out whether the icon is there, once each time the guide or the connection page opens. It runs a helper on the console,
+   * so it stays off other pages, and it is no operation: whatever the person starts meanwhile simply comes after it.
+   */
+  async function askAboutIcon(): Promise<void> {
+    if (iconAsked || !iconMatters() || state.operation?.outcome === "working") return;
+    iconAsked = true;
+    const { loader } = state;
+    const result = await inBackground(async () => (loader && iconMatters() ? loader.iconInstalled() : null));
+    if (!result || state.loader !== loader || state.iconInstalled !== null) return;
+    if (result.ok) state.iconInstalled = result.value;
+    else if (result.detail === ICON_ID_TAKEN) takenId.add(state);
+    else return;
+    emit();
+  }
+
   /** Shows the operation, runs it, and records how it ended. Returns null when it could not start. */
-  async function operate<T>(kind: OperationKind, payloadId: string | null, task: (loader: Loader, operation: Operation) => Promise<Result<T>>): Promise<Result<T> | null> {
+  async function operate<T>(kind: OperationKind, payloadId: string | null, task: (loader: Loader, operation: Operation) => Promise<Result<T>>, awaitsPage = false, item?: CatalogItem): Promise<Result<T> | null> {
     const { loader } = state;
     if (!loader) {
       actions.navigate({ name: "connect" });
@@ -151,6 +209,9 @@ export function createStore(): Store {
     }
     if (state.operation?.outcome === "working") return null;
     const operation: Operation = { kind, payloadId, output: "", percent: 0, outcome: "working" };
+    if (awaitsPage) operation.webPage = "waiting";
+    if (item) launchedItems.set(operation, item);
+    stopWatching?.();
     state.operation = operation;
     emit();
     const result = await inBackground(() => task(loader, operation));
@@ -184,11 +245,41 @@ export function createStore(): Store {
     remember("launched", state.launched);
   }
 
-  async function launch(kind: "run" | "run-saved", id: string, key: string, start: (loader: Loader, options: { onOutput: (text: string) => void; signal: AbortSignal }) => Promise<Result<"finished" | "running" | "silent">>): Promise<void> {
+  /** Nothing is starting any more, so nothing may say that it is. */
+  function forgetWebPage(operation: Operation): void {
+    if (state.operation === operation) stopWatching?.();
+    delete operation.webPage;
+    if (putAway.has(operation) && state.operation === operation) state.operation = null;
+  }
+
+  /** Our launch comes after this, so a page that answers already belongs to a copy started earlier. */
+  async function followWebPage(operation: Operation, url: string, key: string): Promise<void> {
+    const answers = () => pageAnswers(url, !state.onConsole);
+    if (await answers()) {
+      olderCopy.add(operation);
+      operation.webPage = "ready";
+      emit();
+      return;
+    }
+    // Leaving the page or starting something else during the first question already ended the wait.
+    if (state.operation !== operation || operation.webPage !== "waiting") return;
+    stopWatching = watchWebPage(answers, (answered) => {
+      operation.webPage = answered ? "ready" : "no-answer";
+      if (answered) markLaunched(key);
+      emit();
+    });
+  }
+
+  async function launch(kind: "run" | "run-saved", id: string, key: string, start: (loader: Loader, options: { onOutput: (text: string) => void; signal: AbortSignal }) => Promise<Result<"finished" | "running" | "silent">>, started?: CatalogItem): Promise<void> {
     const controller = new AbortController();
     let heard = false;
+    const item = started ?? state.catalog.find((entry) => entry.id === id);
+    const url = state.loader?.mode === "fetch" ? webPageUrl(state.loader, item) : null;
+    let launched: Operation | null = null;
     if (state.loader && state.operation?.outcome !== "working") stopListening = controller;
-    const result = await operate(kind, id, (loader, operation) => {
+    const result = await operate(kind, id, async (loader, operation) => {
+      launched = operation;
+      if (url) await followWebPage(operation, url, key);
       return start(loader, {
         signal: controller.signal,
         onOutput(text) {
@@ -197,11 +288,12 @@ export function createStore(): Store {
           emitSoon();
         },
       });
-    });
+    }, url !== null, started);
     if (stopListening === controller) stopListening = null;
     // Leaving before the request went out means nothing was launched.
     const sent = result?.ok ? heard || !controller.signal.aborted : result?.reason === "connection-lost" && heard;
     if (sent) markLaunched(key);
+    if (launched && (!result?.ok || !sent)) forgetWebPage(launched);
     emit();
   }
 
@@ -231,7 +323,7 @@ export function createStore(): Store {
 
     back() {
       if (state.operation && hasDialog(state.operation)) {
-        actions.dismissOperation();
+        if (!holdsBack(state.operation)) actions.dismissOperation();
       } else if (history.state?.inApp) {
         history.back();
       } else if (state.route.name !== "browse" || state.route.category !== null) {
@@ -268,7 +360,9 @@ export function createStore(): Store {
         state.loaderStatus = { state: "failed", reason: result.reason, detail: result.detail };
       }
       emit();
-      if (result.ok) await actions.refreshSaved();
+      if (!result.ok) return;
+      void askAboutIcon();
+      await actions.refreshSaved();
     },
 
     setFirmware(firmware) {
@@ -286,11 +380,13 @@ export function createStore(): Store {
           tab.opener = null;
           markLaunched(payloadKey(item));
         }
-        state.operation = { kind: "run", payloadId: item.id, output: "", percent: 0, outcome: tab ? "running" : "failed" };
+        const operation: Operation = { kind: "run", payloadId: item.id, output: "", percent: 0, outcome: tab ? "running" : "failed" };
+        launchedItems.set(operation, item);
+        state.operation = operation;
         emit();
         return;
       }
-      await launch("run", item.id, payloadKey(item), (target, options) => target.run(item, options));
+      await launch("run", item.id, payloadKey(item), (target, options) => target.run(item, options), item);
     },
 
     async runSaved(saved) {
@@ -329,12 +425,16 @@ export function createStore(): Store {
     },
 
     async addIcon() {
-      await operate("add-icon", null, (loader) => loader.addIcon());
+      const result = await operate("add-icon", null, (loader) => loader.addIcon());
+      if (result) state.iconInstalled = result.ok ? true : null;
+      iconAsked = false;
       emit();
     },
 
     async removeIcon() {
-      await operate("remove-icon", null, (loader) => loader.removeIcon());
+      const result = await operate("remove-icon", null, (loader) => loader.removeIcon());
+      if (result) state.iconInstalled = result.ok || (state.operation && iconLeftovers(state.operation)) ? false : null;
+      iconAsked = false;
       emit();
     },
 
@@ -355,26 +455,72 @@ export function createStore(): Store {
       return null;
     },
 
+    openWelcome() {
+      if (!state.onConsole) return;
+      state.welcome = true;
+      iconAsked = false;
+      emit();
+      void askAboutIcon();
+    },
+
+    closeWelcome() {
+      state.welcome = false;
+      remember("welcomed", true);
+      emit();
+    },
+
     dismissOperation() {
       const { operation } = state;
       if (!operation) return;
       if (operation.outcome === "working") {
-        // Only listening can be stopped. A download or delete carries on, so its result has to stay on screen.
-        if (operation.kind !== "run" && operation.kind !== "run-saved") return;
+        if (isIconWork(operation)) {
+          putAway.add(operation);
+          emit();
+          return;
+        }
+        if (holdsBack(operation)) return;
         stopListening?.abort();
+      }
+      // The detail page still needs to know that the web page isn't up yet.
+      if (operation.webPage === "waiting") {
+        putAway.add(operation);
+        emit();
+        return;
       }
       state.operation = null;
       emit();
+      void askAboutIcon();
     },
   };
 
   function follow(): void {
     state.route = parseRoute(location.hash);
-    // Icon results stay on the connection page, also when they arrive while another page is open.
+    iconAsked = false;
     if (state.operation && hasDialog(state.operation)) actions.dismissOperation();
     emit();
+    void askAboutIcon();
   }
   addEventListener("popstate", follow);
+
+  // Opening a payload's page replaces ours, and some payloads open theirs by themselves. The browser may bring this page back as it was.
+  // Stopping has to come before the browser cuts the connection, which would look like a console that dropped out.
+  addEventListener("beforeunload", () => stopListening?.abort());
+  addEventListener("pagehide", () => {
+    stopWatching?.();
+    if (state.operation?.webPage === "waiting") delete state.operation.webPage;
+  });
+  addEventListener("pageshow", (event) => {
+    const { operation, loader } = state;
+    if (!event.persisted || !operation || !isLaunch(operation) || operation.webPage || loader?.mode !== "fetch") return;
+    emit();
+    const url = webPageUrl(loader, operationItem(state, operation));
+    if (!url || operation.outcome === "failed") return;
+    void pageAnswers(url, !state.onConsole).then((answered) => {
+      if (!answered || state.operation !== operation) return;
+      operation.webPage = "ready";
+      emit();
+    });
+  });
 
   return {
     context: { state, actions },

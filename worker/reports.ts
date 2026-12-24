@@ -1,4 +1,5 @@
-import type { CatalogItem, CommunityReports, VoteRequest } from "../web/src/types";
+import type { CommunityReports, VoteRequest } from "../web/src/types";
+import { knownPayloads, type CatalogEnv } from "./catalog";
 
 // Narrow structural types: the Workers type package isn't installed, and these are all the handler uses.
 export interface D1PreparedStatement {
@@ -12,14 +13,11 @@ export interface D1Database {
   batch(statements: D1PreparedStatement[]): Promise<{ meta: { changes: number } }[]>;
 }
 
-export interface ReportsEnv {
+export interface ReportsEnv extends CatalogEnv {
   DB: D1Database;
-  ASSETS: { fetch(request: Request): Promise<Response> };
   MIN_NETWORKS: string;
   VOTE_SECRET?: string;
 }
-
-type CatalogEntry = Pick<CatalogItem, "id" | "release">;
 
 const HOUR_MS = 3_600_000;
 const MAX_BODY_BYTES = 1024;
@@ -194,13 +192,11 @@ async function submitVote(request: Request, env: ReportsEnv): Promise<Response> 
   const ids = ip ? await identify(env.VOTE_SECRET, ip) : null;
   if (!ids) return reply(400, { error: "unknown client address" });
 
-  const catalog = await loadCatalog(env, request);
+  const catalog = await knownPayloads(env, request);
   if (!catalog) return reply(503, { error: "catalog unavailable" });
-  const item = catalog.find((entry) => entry.id === vote.payload);
-  if (item?.release.version !== vote.version) return reply(400, { error: "unknown payload or version" });
-
   // Stored key matches the GET response: "<id>@<version>".
   const key = `${vote.payload}@${vote.version}`;
+  if (!catalog.keys.has(key)) return reply(400, { error: "unknown payload or version" });
   const now = Date.now();
   const since = now - HOUR_MS;
   const db = env.DB;
@@ -267,12 +263,6 @@ function parseVote(body: unknown): VoteRequest | null {
   if (typeof firmware !== "string" || !FIRMWARE_RE.test(firmware)) return null;
   if (result !== null && result !== "works" && result !== "broken") return null;
   return { payload, version, firmware, result };
-}
-
-async function loadCatalog(env: ReportsEnv, request: Request): Promise<CatalogEntry[] | null> {
-  // The catalog is a static asset, so it's checked against the same deploy as the payloads.
-  const res = await env.ASSETS.fetch(new Request(new URL("/catalog.json", request.url)));
-  return res.ok ? ((await res.json()) as CatalogEntry[]) : null;
 }
 
 // Only keyed hashes are stored: a leaked D1 dump can't be turned back into addresses without VOTE_SECRET.

@@ -1,6 +1,6 @@
 import type { Category, ViewFactory } from "../app-types";
 import { formatSize, h, setText } from "../dom";
-import { firmwareStatus, statusMark } from "../firmware";
+import { fallbackText, firmwareStatus, newVersionWarning, statusMark } from "../firmware";
 import type { CatalogItem } from "../types";
 import { actionButton, createListStage, selectNext } from "./list-stage";
 import { rowStatus } from "./row-status";
@@ -71,6 +71,8 @@ export const createBrowse: ViewFactory = ({ state, actions }) => {
       facts: [item.release.version, formatSize(item.release.size), CATEGORY_NAMES[item.category]],
       status: firmwareStatus(item, state.reports, state.firmware, state.reportsFailed),
       firmware: state.firmware,
+      warning: newVersionWarning(item, state.reports, state.firmware, state.reportsFailed),
+      fallback: fallbackText(item, state.reports, state.firmware, state.reportsFailed),
     });
     setText(saveButton, saveLabel(item));
     // A browser that opens the console in a new tab can't read the saver's answer.

@@ -21,6 +21,8 @@ export interface InputOptions {
   repeatMs?: number;
   /** Shared with the code that moves focus, so programmatic moves can open a grace window. */
   grace?: ActivationGrace;
+  /** PS5 only: Cross presses the highlighted control until the cursor moves. Defaults to false. */
+  restingCursor?: boolean;
 }
 
 export type KeyAction = "back" | "secondary" | "tertiary" | "previous" | "next";
@@ -242,7 +244,8 @@ export function startInput(options: InputOptions): () => void {
   let enterClick = false;
   let lastEnter = -Infinity;
   // On the PS5, Cross clicks wherever the cursor rests, even after the D-pad has highlighted something else.
-  let arrowsLead = false;
+  // restingCursor makes a first-visit Cross press the highlighted control; trackPointer clears it on real cursor movement.
+  let arrowsLead = options.restingCursor ?? false;
   let pointerAt: { x: number; y: number } | null = null;
 
   const trackPointer = (event: MouseEvent): void => {

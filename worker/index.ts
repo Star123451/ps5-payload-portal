@@ -1,17 +1,8 @@
 import { handleReports, type ReportsEnv } from "./reports";
+import { handleMetrics, type MetricsEnv } from "./metrics";
+import { refreshCatalog, serveCatalog, type R2Bucket, type RefreshEnv } from "./catalog";
 
-interface R2ObjectBody {
-  body: ReadableStream;
-  size: number;
-  httpEtag: string;
-}
-
-interface R2Bucket {
-  get(key: string): Promise<R2ObjectBody | null>;
-  head(key: string): Promise<{ size: number; httpEtag: string } | null>;
-}
-
-interface Env extends ReportsEnv {
+interface Env extends ReportsEnv, MetricsEnv, RefreshEnv {
   PAYLOADS: R2Bucket;
 }
 
@@ -50,6 +41,8 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/reports") return handleReports(request, env);
+    if (url.pathname === "/api/metrics") return handleMetrics(request, env);
+    if (url.pathname === "/catalog.json") return serveCatalog(request, env);
 
     const payload = PAYLOAD_PATH.exec(url.pathname);
     if (payload) {
@@ -60,5 +53,9 @@ export default {
     }
 
     return new Response("not found", { status: 404, headers: { "Content-Type": "text/plain" } });
+  },
+
+  async scheduled(_controller: unknown, env: Env): Promise<void> {
+    await refreshCatalog(env);
   },
 };

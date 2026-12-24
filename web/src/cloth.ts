@@ -86,6 +86,17 @@ export function mirror(index: number, repeat: number): number {
   return wrapped < repeat ? wrapped : period - 1 - wrapped;
 }
 
+const ESTIMATE_LIMIT = 0.9;
+const ESTIMATE_PACE_MS = 12_000;
+
+/**
+ * How much to weave for work that reports no progress. It slows down and stays short of complete,
+ * because only the console can say that it is done.
+ */
+export function weaveEstimate(elapsedMs: number): number {
+  return ESTIMATE_LIMIT * (1 - Math.exp(-elapsedMs / ESTIMATE_PACE_MS));
+}
+
 interface Woven {
   sha256: string;
   options: ClothOptions;

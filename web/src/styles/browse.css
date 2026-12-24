@@ -39,7 +39,7 @@
 .list-stage [aria-current].filter {
   color: var(--wool);
   font-weight: 700;
-  background: linear-gradient(currentColor, currentColor) center bottom 0.3rem / calc(100% - 1.5rem) 0.18em no-repeat;
+  background: linear-gradient(currentColor, currentColor) left 50% bottom 0.3rem / calc(100% - 1.5rem) 0.18em no-repeat;
 }
 
 .list-stage .filters {

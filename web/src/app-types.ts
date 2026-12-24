@@ -29,6 +29,8 @@ export interface Operation {
   outcome: "working" | "finished" | "running" | "silent" | "failed";
   reason?: FailureReason;
   detail?: string;
+  /** Whether the payload's own web page answers yet. Absent when it has none or we can't check from this browser. */
+  webPage?: "waiting" | "ready" | "no-answer";
 }
 
 export interface AppState {
@@ -49,6 +51,10 @@ export interface AppState {
   /** "<id>@<version>" of payloads launched from this browser. Voting is offered only for these. */
   launched: string[];
   operation: Operation | null;
+  /** Whether the home screen icon is installed. Null until known, and when the console can't say. */
+  iconInstalled: boolean | null;
+  /** The first-visit guide is open. Only ever set on the console. */
+  welcome: boolean;
 }
 
 export interface Actions {
@@ -67,6 +73,10 @@ export interface Actions {
   /** Null withdraws the vote. Resolves to an error message, or null when it was counted. */
   vote(item: CatalogItem, result: Vote | null): Promise<string | null>;
   dismissOperation(): void;
+  /** Opens the guide again from the connection page. */
+  openWelcome(): void;
+  /** Closes the guide and remembers that it was seen. */
+  closeWelcome(): void;
 }
 
 export interface AppContext {

@@ -10,6 +10,8 @@ export interface CatalogItem {
   webPort?: number;
   notes?: string;
   release: { version: string; url: string; size: number; sha256: string };
+  /** The last version reported to work, kept when a newer release that nobody has reported on replaces it. */
+  fallback?: { version: string; url: string; size: number; sha256: string; file: string | null };
   /** Reviewed reports only. A firmware without an entry is untested, never assumed to work. */
   firmware: { version: string; status: "works" | "partial" | "broken"; payload: string; evidence: string }[];
   /** Name under /p/ when we host the file, null when it is only linked at release.url. */
@@ -76,4 +78,6 @@ export interface Loader {
   /** Takes about 15 seconds on firmware 14.00. */
   addIcon(): Promise<Result>;
   removeIcon(): Promise<Result>;
+  /** Runs a small helper for about half a second, so call it only where the answer changes what is shown. */
+  iconInstalled(): Promise<Result<boolean>>;
 }

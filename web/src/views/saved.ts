@@ -1,6 +1,6 @@
 import type { ViewFactory } from "../app-types";
 import { formatSize, h, setText } from "../dom";
-import { firmwareStatus, statusMark } from "../firmware";
+import { firmwareStatus, newVersionWarning, statusMark } from "../firmware";
 import { activationGrace } from "../input";
 import type { CatalogItem, SavedPayload } from "../types";
 import { actionButton, createListStage } from "./list-stage";
@@ -11,6 +11,9 @@ export const createSaved: ViewFactory = ({ state, actions }) => {
   const catalogItem = (id: string) => state.catalog.find((item) => item.id === id);
   const selectedCopy = () => state.saved?.find((copy) => copy.id === view.selected);
   const isOutdated = (copy: SavedPayload, item: CatalogItem | undefined) => item !== undefined && item.release.sha256 !== copy.sha256;
+  /** The copy is the version we would fall back to ourselves, so the newer one is an offer and not something to catch up with. */
+  const isPreferred = (copy: SavedPayload, item: CatalogItem | undefined) =>
+    item?.fallback?.sha256 === copy.sha256 && newVersionWarning(item, state.reports, state.firmware, state.reportsFailed) !== null;
   /** Reports belong to one version, so an older copy must not borrow the answer for the newest one. */
   const asSaved = (item: CatalogItem, copy: SavedPayload): CatalogItem => ({ ...item, release: { ...item.release, version: copy.version, sha256: copy.sha256, size: copy.size } });
 
@@ -98,6 +101,7 @@ export const createSaved: ViewFactory = ({ state, actions }) => {
       name: item?.name ?? id,
       description: !item
         ? "The portal no longer lists this payload. Your copy still works from here."
+        : isPreferred(copy, item) ? `Newer version available, untested. ${item.description}`
         : outdated ? `${item.release.version} is out. Your copy is ${copy.version}.` : item.description,
       note: item?.notes ?? "",
       facts: [copy.version, formatSize(copy.size)],
@@ -114,7 +118,8 @@ export const createSaved: ViewFactory = ({ state, actions }) => {
 
   function update(): void {
     const saved = state.saved ?? [];
-    const updates = saved.filter((copy) => isOutdated(copy, catalogItem(copy.id))).length;
+    const wantsUpdate = (copy: SavedPayload, item: CatalogItem | undefined) => isOutdated(copy, item) && !isPreferred(copy, item);
+    const updates = saved.filter((copy) => wantsUpdate(copy, catalogItem(copy.id))).length;
     setText(summary, saved.length === 0 ? "" : `${saved.length} on ${state.onConsole ? "this console" : "your PS5"}${updates ? `, ${updates} to update` : ""}`);
     const shown = currentMessage();
     view.setMessage(shown);
@@ -122,13 +127,13 @@ export const createSaved: ViewFactory = ({ state, actions }) => {
       const item = catalogItem(copy.id);
       const deleting = state.operation?.kind === "remove" && state.operation.outcome === "working" && state.operation.payloadId === copy.id;
       const status = item && state.firmware && !deleting ? firmwareStatus(asSaved(item, copy), state.reports, state.firmware, state.reportsFailed) : null;
-      const text = isOutdated(copy, item) ? `Update to ${item!.release.version}` : status ? rowStatus(status) : copy.version;
+      const text = wantsUpdate(copy, item) ? `Update to ${item!.release.version}` : status ? rowStatus(status) : copy.version;
       return {
         id: copy.id,
         name: item?.name ?? copy.id,
         sha256: copy.sha256,
         status: deleting ? "Deleting" : text,
-        mark: () => (status && !isOutdated(copy, item) ? statusMark(status) : null),
+        mark: () => (status && !wantsUpdate(copy, item) ? statusMark(status) : null),
       };
     }));
   }

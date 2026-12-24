@@ -1,11 +1,21 @@
 import type { AppContext } from "../app-types";
-import { h } from "../dom";
+import { h, setText } from "../dom";
 import type { CatalogItem } from "../types";
+import { webPageUrl } from "../web-page";
 
-/** The payload's own web page on the console, or null when it has none or we don't know the console's address. */
+/** A link to the payload's own web page, or null when there is no page to link to. */
 export function webPageLink({ state }: AppContext, item: CatalogItem | undefined): HTMLAnchorElement | null {
-  const target = state.loader?.target;
-  if (!item?.webPort || !target) return null;
-  const host = target.kind === "console" ? "127.0.0.1" : target.host;
-  return h("a", { class: "btn", href: `http://${host}:${item.webPort}/`, target: target.kind === "console" ? null : "_blank", rel: "noreferrer", "data-focus-key": "web" }, "Open web page");
+  const href = webPageUrl(state.loader, item);
+  if (!href) return null;
+  const link = h("a", { class: "btn", href, target: state.onConsole ? null : "_blank", rel: "noreferrer", "data-focus-key": "web" }, "Open web page");
+  link.addEventListener("click", (event) => {
+    if (link.getAttribute("aria-disabled") === "true") event.preventDefault();
+  });
+  return link;
+}
+
+/** While the page isn't up yet the link stays focusable but does nothing, because opening it shows a browser error. */
+export function updateWebPageLink(link: HTMLAnchorElement, webPage: "waiting" | "ready" | "no-answer" | undefined): void {
+  link.setAttribute("aria-disabled", String(webPage === "waiting"));
+  setText(link, webPage === "no-answer" ? "Try the page anyway" : "Open web page");
 }

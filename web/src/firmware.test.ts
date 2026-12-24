@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { firmwareRows, firmwareStatus, statusText, tallyLines } from "./firmware";
+import { fallbackItem, fallbackText, firmwareRows, firmwareStatus, newVersionWarning, statusText, tallyLines } from "./firmware";
 import type { CatalogItem, CommunityReports } from "./types";
 
 type Report = CatalogItem["firmware"][number];
@@ -128,5 +128,49 @@ describe("tallyLines", () => {
     expect(tallyLines({ works: 400, broken: 1 }, 5)).toEqual({ works: 4, broken: 1 });
     expect(tallyLines({ works: 1, broken: 400 }, 5)).toEqual({ works: 1, broken: 4 });
     expect(tallyLines({ works: 400, broken: 0 }, 5)).toEqual({ works: 5, broken: 0 });
+  });
+});
+
+describe("a release newer than its reports", () => {
+  const FALLBACK = { version: "v1.2", url: "https://example.com/old.elf", size: 2, sha256: "aa", file: "demo-aa.elf" };
+  const updated = (...firmware: Report[]): CatalogItem => ({ ...item(...firmware), fallback: FALLBACK });
+
+  test("is called new only when an older version is known", () => {
+    expect(newVersionWarning(updated(), {}, "14.00")).toBe("New version, untested on 14.00.");
+    expect(newVersionWarning(item(report("13.20", "works", "v1.2")), {}, "14.00")).toBe("New version, untested on 14.00.");
+    expect(newVersionWarning(updated(), {}, null)).toBe("New version, untested.");
+    expect(newVersionWarning(item(), {}, "14.00")).toBeNull();
+    expect(newVersionWarning(item(report("13.20", "works")), {}, "14.00")).toBeNull();
+  });
+
+  test("loses the warning once this version has a report for the visitor", () => {
+    expect(newVersionWarning(updated(report("14.00", "broken")), {}, "14.00")).toBeNull();
+    expect(newVersionWarning(updated(), community({ "14.00": { works: 1, broken: 9 } }), "14.00")).toBeNull();
+    expect(newVersionWarning(updated(report("13.20", "works")), {}, "14.00")).toBe("New version, untested on 14.00.");
+    expect(newVersionWarning(updated(report("13.20", "works")), {}, null)).toBeNull();
+  });
+
+  test("isn't called untested while the community reports are missing", () => {
+    expect(newVersionWarning(updated(), {}, "14.00", true)).toBeNull();
+    expect(newVersionWarning(updated(), {}, null, true)).toBeNull();
+  });
+
+  test("the fallback is a payload of its own version, with no fallback of its own", () => {
+    expect(fallbackItem(item())).toBeNull();
+    const older = fallbackItem(updated())!;
+    expect(older.release).toEqual({ version: "v1.2", url: "https://example.com/old.elf", size: 2, sha256: "aa" });
+    expect(older.file).toBe("demo-aa.elf");
+    expect(fallbackItem(older)).toBeNull();
+  });
+
+  test.each([
+    ["a review for this firmware", [report("14.00", "works", "v1.2")], {}, "14.00", "v1.2 works on 14.00, verified."],
+    ["a review that found problems", [report("14.00", "partial", "v1.2")], {}, "14.00", "v1.2 partly works on 14.00, verified."],
+    ["people's answers", [], community({ "14.00": { works: 9, broken: 1 } }, "v1.2"), "14.00", "9 of 10 say v1.2 works on 14.00."],
+    ["a review for another firmware", [report("13.20", "works", "v1.2")], {}, "14.00", "v1.2 works on 13.20, verified. Untested on 14.00."],
+    ["no known firmware", [report("13.20", "works", "v1.2")], {}, null, "v1.2 works on 13.20, verified."],
+    ["only a report on the new version", [report("14.00", "works")], {}, "14.00", "v1.2 is untested on 14.00 too."],
+  ] as const)("the fallback is described by its own reports: %s", (_, reports, counts, firmware, text) => {
+    expect(fallbackText(updated(...reports), counts, firmware)).toBe(text);
   });
 });

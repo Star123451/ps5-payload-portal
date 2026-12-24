@@ -90,6 +90,45 @@ export function firmwareRows(item: CatalogItem, reports: CommunityReports, yours
     .map((firmware) => rowFor(item, reports, firmware, firmware === yours));
 }
 
+/** The payload as it was at its fallback version, so running, voting and reports all name that version. */
+export function fallbackItem(item: CatalogItem): CatalogItem | null {
+  if (!item.fallback) return null;
+  const { file, ...release } = item.fallback;
+  const { fallback: _, ...rest } = item;
+  return { ...rest, release, file };
+}
+
+/**
+ * Says that a release is newer than its reports. Null when it has a report for this firmware, or when no version was ever reported on,
+ * because then it isn't the release that is new but the payload that is unknown.
+ */
+export function newVersionWarning(item: CatalogItem, reports: CommunityReports, firmware: string | null, reportsFailed = false): string | null {
+  const { version } = item.release;
+  if (!item.fallback && !item.firmware.some((report) => report.payload !== version)) return null;
+  if (firmware !== null) return firmwareStatus(item, reports, firmware, reportsFailed).kind === "untested" ? `New version, untested on ${firmware}.` : null;
+  const known = reportsFailed || firmwareRows(item, reports, null).some((row) => row.verified || row.community);
+  return known ? null : "New version, untested.";
+}
+
+const RESULT_VERB: Record<TestResult, string> = { works: "works", partial: "partly works", broken: "doesn’t work" };
+
+/** What is known about the fallback, best for this firmware. It claims no more than one report says. */
+export function fallbackText(item: CatalogItem, reports: CommunityReports, firmware: string | null, reportsFailed = false): string | null {
+  const older = fallbackItem(item);
+  if (!older) return null;
+  const { version } = older.release;
+  const describe = ({ firmware: on, verified, community }: FirmwareRow) =>
+    verified ? `${version} ${RESULT_VERB[verified.result]} on ${on}, verified` : community ? `${community.works} of ${community.works + community.broken} say ${version} works on ${on}` : null;
+  const rows = firmwareRows(older, reports, firmware);
+  const yours = rows.find((row) => row.yours);
+  const answer = yours && describe(yours);
+  if (answer) return `${answer}.`;
+  const elsewhere = rows.find((row) => row.verified?.result === "works") ?? rows.find((row) => row.community && row.community.works > row.community.broken);
+  const untested = firmware === null ? "" : reportsFailed ? " Community reports didn't load." : ` Untested on ${firmware}.`;
+  if (elsewhere) return `${describe(elsewhere)}.${untested}`;
+  return reportsFailed ? `The reports for ${version} didn't load.` : firmware === null ? `${version} is the version before it.` : `${version} is untested on ${firmware} too.`;
+}
+
 export function communityText({ works, broken }: CommunityCount): string {
   return `${works} of ${works + broken} say it works`;
 }

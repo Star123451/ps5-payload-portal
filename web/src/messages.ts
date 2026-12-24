@@ -1,4 +1,5 @@
 import type { AppState, Operation } from "./app-types";
+import { hadOlderCopy, isIconWork, operationItem } from "./store";
 import type { CatalogItem } from "./types";
 
 export interface Message {
@@ -7,12 +8,14 @@ export interface Message {
 }
 
 /** What to tell someone about an operation, from its first moment to its end. */
-export function operationMessage(state: AppState, operation: Operation): Message {
-  const item = state.catalog.find((entry) => entry.id === operation.payloadId);
+export function operationMessage(state: AppState, operation: Operation, elapsedMs = 0): Message {
+  if (operation.outcome !== "failed" && isIconWork(operation)) return iconMessage(operation, elapsedMs);
+  const item = operationItem(state, operation);
   const name = item?.name ?? operation.payloadId ?? "";
   const here = state.onConsole ? "this console" : "your PS5";
   if (operation.outcome === "failed") return failureMessage(state, operation, item, name);
 
+  if (operation.webPage) return webPageMessage(operation, name);
   if (operation.kind === "save") {
     if (operation.outcome === "working") {
       return operation.percent < 100
@@ -35,10 +38,50 @@ export function operationMessage(state: AppState, operation: Operation): Message
   return { title: `${name} finished`, text: "The loader reported no errors." };
 }
 
+/** A page that answers means a server is up. Whether the payload works is for the person to say. */
+function webPageMessage(operation: Operation, name: string): Message {
+  const { webPage, outcome } = operation;
+  const finished = outcome === "finished";
+  if (webPage === "ready") {
+    if (hadOlderCopy(operation)) return { title: `${name} was already running`, text: "Its web page answered before this launch, so it may belong to the copy you started earlier." };
+    return { title: `${name} is running`, text: "Its web page is ready." };
+  }
+  if (webPage === "no-answer") {
+    return { title: finished ? `${name} finished` : `${name} was started`, text: "Its web page never answered. The payload may have stopped or doesn't work on this firmware." };
+  }
+  if (finished) return { title: `${name} finished`, text: "The loader reported no errors, but its web page isn't ready yet." };
+  return { title: `Starting ${name}`, text: "Starting. Its web page isn't ready yet." };
+}
+
+/** From here on the icon dialog offers a way out. */
+export const ICON_OVERDUE_MS = 60_000;
+const ICON_SLOW_MS = 20_000;
+
+function iconMessage({ kind, outcome }: Operation, elapsedMs: number): Message {
+  const adding = kind === "add-icon";
+  if (outcome !== "working") {
+    return adding
+      ? { title: "Icon added", text: "Look for Payload Portal in the Media tab of your home screen. If it isn't there yet, give it a few seconds." }
+      : { title: "Icon removed", text: "Payload Portal is gone from your home screen. If it's still there, give it a few seconds." };
+  }
+  const title = adding ? "Adding the icon" : "Removing the icon";
+  if (elapsedMs >= ICON_OVERDUE_MS) return { title, text: "This is taking unusually long. You can close this and check the home screen." };
+  if (elapsedMs >= ICON_SLOW_MS) return { title, text: "Still working. Some consoles take longer." };
+  return { title, text: adding ? "This usually takes about 15 seconds." : "This can take a few seconds." };
+}
+
+/** Where files stayed behind after the icon itself was removed, or null. */
+export function iconLeftovers({ kind, detail }: Operation): string | null {
+  return kind === "remove-icon" ? (/icon removed, but files remain in (.+)$/.exec(detail ?? "")?.[1] ?? null) : null;
+}
+
 function failureMessage(state: AppState, operation: Operation, item: CatalogItem | undefined, name: string): Message {
   const { kind, reason } = operation;
   const list = savedListSentence(state, operation, item);
-  const failed = kind === "save" ? `${name} wasn't saved` : kind === "remove" ? `${name} wasn't deleted` : `${name} didn't start`;
+  const icon = kind === "add-icon" ? "added" : kind === "remove-icon" ? "removed" : null;
+  const leftovers = iconLeftovers(operation);
+  if (leftovers) return { title: "Icon removed", text: `The icon was removed, but some files are still on the console in ${leftovers}.` };
+  const failed = icon ? `The icon wasn't ${icon}` : kind === "save" ? `${name} wasn't saved` : kind === "remove" ? `${name} wasn't deleted` : `${name} didn't start`;
   switch (reason) {
     case "unreachable":
       return { title: failed, text: state.onConsole ? "The loader didn't answer. Start elfldr on the console, then try again." : "Nothing answered at your PS5's address. Check the address and that elfldr is running, then try again." };
@@ -49,10 +92,12 @@ function failureMessage(state: AppState, operation: Operation, item: CatalogItem
     case "hash-mismatch":
       return { title: failed, text: "The console received a different file from the one we published and threw it away. Try again. If it happens twice, don't run this payload." };
     case "connection-lost":
+      if (icon) return { title: `Lost contact while ${kind === "add-icon" ? "adding" : "removing"} the icon`, text: `The connection dropped, so we can't tell if the icon was ${icon}. Look at the home screen.` };
       return lostMessage(state, operation, name, list);
     case "loader-error":
       return { title: failed, text: "The loader couldn't fetch or start the file. Check that the console is online, then try again." };
     case "helper-error":
+      if (icon) return { title: failed, text: "The console reported a problem. You can try again." };
       if (kind === "remove") return { title: reachedGoal(state, operation) ? `${name} is deleted` : failed, text: `The console reported a problem. ${list}` };
       return { title: failed, text: `Check the free space on the console, then try again. ${list}` };
     default:

@@ -12,7 +12,8 @@ function check(): SVGElement {
   return mark;
 }
 
-export function createVoting(context: AppContext, item: CatalogItem): View {
+/** `named` puts the version in the question, for when it isn't the one the page is about. */
+export function createVoting(context: AppContext, item: CatalogItem, named = false): View {
   const release = `${item.id}@${item.release.version}`;
   let pending = false;
   let error: { key: string; text: string } | null = null;
@@ -49,7 +50,8 @@ export function createVoting(context: AppContext, item: CatalogItem): View {
     const chosen = votes[key] ?? null;
     root.hidden = !launched.includes(release);
 
-    setText(question, firmware ? `Did it work on ${firmware}?` : "Did it work?");
+    const subject = named ? item.release.version : "it";
+    setText(question, firmware ? `Did ${subject} work on ${firmware}?` : `Did ${subject} work?`);
     works.setAttribute("aria-pressed", String(chosen === "works"));
     broken.setAttribute("aria-pressed", String(chosen === "broken"));
     // Not `disabled`: that would drop the controller's focus while the vote is sent.

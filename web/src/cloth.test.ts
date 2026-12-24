@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { draftFor, mirror } from "./cloth";
+import { draftFor, mirror, weaveEstimate } from "./cloth";
 
 const A = "136da378b5660e8c5a5a6702e45234adb386a88827a6911c43d77bdc5e981ded";
 const B = "256cea35bffa7e3135561af3dab61e6aa258e91ecd6b6b41348e9a5f382cd9f8";
@@ -35,4 +35,18 @@ test("every thread is held by the cloth, so no pattern has a thread floating its
 
 test("the pattern is symmetric around the centre and across repeats", () => {
   for (let i = 0; i < 64; i++) expect(mirror(i, 16)).toBe(mirror(-1 - i, 16));
+});
+
+test("an estimated weave keeps slowing down and never looks finished", () => {
+  let last = weaveEstimate(0);
+  let lastStep = Infinity;
+  expect(last).toBe(0);
+  for (let seconds = 5; seconds <= 180; seconds += 5) {
+    const woven = weaveEstimate(seconds * 1000);
+    expect(woven - last).toBeLessThan(lastStep);
+    expect(woven - last).toBeGreaterThan(0);
+    lastStep = woven - last;
+    last = woven;
+  }
+  expect(weaveEstimate(3_600_000)).toBeLessThan(0.95);
 });

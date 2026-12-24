@@ -10,6 +10,9 @@ export interface StageText {
   /** Null when the catalog no longer lists the payload, so nothing is known about it. */
   status: FirmwareStatus | null;
   firmware: string | null;
+  /** Shown instead of a plain "Untested", with what is known about the version before. */
+  warning?: string | null;
+  fallback?: string | null;
 }
 
 export interface StageBody {
@@ -63,6 +66,10 @@ export function createStageBody(...buttons: HTMLButtonElement[]): StageBody {
       note.hidden = text.note === "";
       answer.hidden = text.status === null;
       if (text.status) showStatus(text.status, text.firmware);
+      if (text.warning) {
+        setText(primary, text.warning);
+        if (text.firmware && text.fallback) setText(source, text.fallback);
+      }
       fit();
     },
   };

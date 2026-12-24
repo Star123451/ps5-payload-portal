@@ -55,6 +55,34 @@
   grid-column: 1 / -1;
 }
 
+.detail-warning {
+  margin-top: var(--space-3);
+  font-size: var(--text-lead);
+  font-weight: 700;
+}
+
+.detail-warning:not([hidden]) + .detail-actions {
+  margin-top: var(--space-2);
+}
+
+.detail-older {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0.3rem;
+  text-align: center;
+}
+
+/* Version names can be as long as a branch and a commit. */
+.detail-actions .btn {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* There can be a question for this version and one for the version before. */
+.detail-reports .fw-voting {
+  margin-top: var(--space-4);
+}
+
 .detail-web {
   display: grid;
   grid-column: 1 / -1;
