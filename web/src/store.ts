@@ -4,7 +4,9 @@ import { preferTested } from "./firmware";
 import { apiUrl, servedByHelper } from "./home";
 import { createLoader, detectConsole, isPrivateAddress, ICON_ID_TAKEN } from "./loader";
 import { iconLeftovers } from "./messages";
+import { offeredPresets } from "./presets";
 import { createReportsFeed } from "./reports";
+import { createSequencer, restoreSequence, type Launch, type Ledger, type SequenceRecord } from "./sequence";
 import { pageAnswers, watchWebPage, webPageUrl } from "./web-page";
 import type { CatalogItem, Loader, Result, SavedPayload, Vote, VoteRequest } from "./types";
 
@@ -49,6 +51,9 @@ const putAway = new WeakSet<Operation>();
 /** Launches that found the payload's web page already answering, so an earlier copy was running. */
 const olderCopy = new WeakSet<Operation>();
 
+/** Launches that belong to a sequence, which reports on them itself. */
+const inSequence = new WeakSet<Operation>();
+
 /** Stores whose console has other homebrew under our app ID, so we can neither add nor remove an icon. */
 const takenId = new WeakSet<AppState>();
 
@@ -65,6 +70,7 @@ export const hadOlderCopy = (operation: Operation) => olderCopy.has(operation);
 
 /** A delete shows on its row, so only a failed one needs a dialog. */
 export function hasDialog(operation: Operation): boolean {
+  if (inSequence.has(operation)) return false;
   if (operation.kind === "remove") return operation.outcome === "failed";
   // An icon result was asked for and comes back. A payload that is merely starting its web page doesn't interrupt again.
   return !putAway.has(operation) || (isIconWork(operation) && operation.outcome !== "working");
@@ -121,6 +127,12 @@ function recallLaunched(): string[] {
   return Array.isArray(stored) ? stored.filter((key) => typeof key === "string") : [];
 }
 
+function recallSent(): Record<string, number> {
+  const stored = recall("sent");
+  if (typeof stored !== "object" || stored === null) return {};
+  return Object.fromEntries(Object.entries(stored).filter(([, at]) => typeof at === "number"));
+}
+
 function makeLoader(host: string | null): Loader {
   if (servedByHelper()) return createLoader({ kind: "console" }, { helper: location.origin });
   // The console downloads payloads over HTTPS, except from a development server on this machine, which has no certificate.
@@ -137,6 +149,13 @@ function recallPending(): { id: string; key: string; at: number } | null {
   const stored = recall("pending") as { id?: unknown; key?: unknown; at?: unknown } | null;
   if (typeof stored?.id !== "string" || typeof stored.key !== "string" || typeof stored.at !== "number") return null;
   return { id: stored.id, key: stored.key, at: stored.at };
+}
+
+/** The sequence this browser was showing when it was last closed, if the visitor still counts as coming back to it. */
+function recallSequence(): SequenceRecord | null {
+  const stored = recall("sequence") as Partial<SequenceRecord> | null;
+  if (typeof stored?.at !== "number" || !Array.isArray(stored.steps)) return null;
+  return Date.now() - stored.at < COMING_BACK_MS ? (stored as SequenceRecord) : null;
 }
 
 export function createStore(): Store {
@@ -161,17 +180,54 @@ export function createStore(): Store {
     iconInstalled: servedByHelper() && new URLSearchParams(location.search).get("from") === "icon" ? true : null,
     // Whoever set up the signed copy has been through the guide on the website.
     welcome: ps5 !== null && !servedByHelper() && recall("welcomed") !== true,
+    sequence: null,
   };
+  let interrupted = ps5 ? recallSequence() : null;
 
   const pending = recallPending();
   if (pending) {
     remember("pending", null);
     markLaunched(pending.key);
-    // They left for the payload's own page, so the question they couldn't be asked comes first now.
-    if (ps5 && !location.hash.slice(2) && Date.now() - pending.at < COMING_BACK_MS) {
-      location.replace(routeHash({ name: "detail", id: pending.id }));
-      state.route = { name: "detail", id: pending.id };
-    }
+    // An interrupted sequence asks about its payloads itself.
+    if (!interrupted) showPending();
+  }
+
+  /** They left for the payload's own page, so the question they couldn't be asked comes first now. */
+  function showPending(): void {
+    if (!pending || !ps5 || location.hash.slice(2) || Date.now() - pending.at >= COMING_BACK_MS) return;
+    location.replace(routeHash({ name: "detail", id: pending.id }));
+    state.route = { name: "detail", id: pending.id };
+  }
+
+  let sentTimes = recallSent();
+  const sentHere = new Set<string>();
+  /** Unlike state.launched, this is about what may be running now, so a restart of the console ends it. */
+  const ledger: Ledger = {
+    sentAt: (id) => sentTimes[id],
+    sentHere: (id) => sentHere.has(id),
+    add(id) {
+      sentHere.add(id);
+      sentTimes[id] = Date.now();
+      remember("sent", sentTimes);
+    },
+    clear(which) {
+      if (which === "all") sentHere.clear();
+      sentTimes = Object.fromEntries(Object.entries(sentTimes).filter(([id]) => sentHere.has(id)));
+      remember("sent", sentTimes);
+    },
+  };
+
+  /** Adds a launch to the ledger and returns a function that takes it back, leaving what an earlier launch of it had noted. */
+  function noteSent(id: string): () => void {
+    const at = sentTimes[id];
+    const here = sentHere.has(id);
+    ledger.add(id);
+    return () => {
+      if (!here) sentHere.delete(id);
+      if (at === undefined) delete sentTimes[id];
+      else sentTimes[id] = at;
+      remember("sent", sentTimes);
+    };
   }
 
   /** Leaving stops our listening too, but unlike Stop listening it says nothing about whether the launch went out. */
@@ -229,7 +285,7 @@ export function createStore(): Store {
   }
 
   /** Shows the operation, runs it, and records how it ended. Returns null when it could not start. */
-  async function operate<T>(kind: OperationKind, payloadId: string | null, task: (loader: Loader, operation: Operation) => Promise<Result<T>>, awaitsPage = false, item?: CatalogItem): Promise<Result<T> | null> {
+  async function operate<T>(kind: OperationKind, payloadId: string | null, task: (loader: Loader, operation: Operation) => Promise<Result<T>>, awaitsPage = false, item?: CatalogItem, quiet = false): Promise<Result<T> | null> {
     const { loader } = state;
     if (!loader) {
       actions.navigate({ name: "connect" });
@@ -239,6 +295,7 @@ export function createStore(): Store {
     const operation: Operation = { kind, payloadId, output: "", percent: 0, outcome: "working" };
     if (awaitsPage) operation.webPage = "waiting";
     if (item) launchedItems.set(operation, item);
+    if (quiet) inSequence.add(operation);
     stopWatching?.();
     state.operation = operation;
     emit();
@@ -298,9 +355,11 @@ export function createStore(): Store {
     });
   }
 
-  async function launch(kind: "run" | "run-saved", id: string, key: string, start: (loader: Loader, options: { onOutput: (text: string) => void; signal: AbortSignal }) => Promise<Result<"finished" | "running" | "silent">>, started?: CatalogItem): Promise<void> {
+  /** Quiet launches show no dialog. Returns null when it could not start. */
+  async function launch(kind: "run" | "run-saved", id: string, key: string, start: (loader: Loader, options: { onOutput: (text: string) => void; signal: AbortSignal }) => Promise<Result<"finished" | "running" | "silent">>, started?: CatalogItem, quiet = false): Promise<Launch | null> {
     const controller = new AbortController();
     let heard = false;
+    let takeBack: (() => void) | null = null;
     const item = started ?? state.catalog.find((entry) => entry.id === id);
     const url = state.loader?.mode === "fetch" ? webPageUrl(state.loader, item) : null;
     let launched: Operation | null = null;
@@ -308,8 +367,11 @@ export function createStore(): Store {
     const result = await operate(kind, id, async (loader, operation) => {
       launched = operation;
       if (url) await followWebPage(operation, url, key);
+      // Stopped while its web page was being asked, so nothing has to be sent any more.
+      if (controller.signal.aborted) return { ok: true, value: "silent" };
       // A payload that opens its own page makes the PS5 kill this one without any event, so this is written down first.
       remember("pending", { id, key, at: Date.now() });
+      takeBack = noteSent(id);
       return start(loader, {
         signal: controller.signal,
         onOutput(text) {
@@ -318,15 +380,33 @@ export function createStore(): Store {
           emitSoon();
         },
       });
-    }, url !== null, started);
+    }, url !== null, started, quiet);
+    const requested = takeBack !== null;
     if (launched) remember("pending", null);
+    if (result && !result.ok && result.reason !== "connection-lost") (takeBack as (() => void) | null)?.();
     if (stopListening === controller) stopListening = null;
     // Leaving before the request went out means nothing was launched.
-    const sent = result?.ok ? heard || leaving || !controller.signal.aborted : result?.reason === "connection-lost" && heard;
+    const sent = result?.ok ? requested && (heard || leaving || !controller.signal.aborted) : result?.reason === "connection-lost" && heard;
     if (sent) markLaunched(key);
     if (launched && (!result?.ok || !sent)) forgetWebPage(launched);
     emit();
+    return launched && { operation: launched, requested };
   }
+
+  const sequencer = createSequencer({
+    state,
+    ledger,
+    emit,
+    store: (record) => remember("sequence", record),
+    check: () => inBackground(async () => state.loader!.check()),
+    noteCheck: noteFailure,
+    async pageAnswers(item) {
+      const url = webPageUrl(state.loader, item);
+      return url !== null && (await pageAnswers(url, !state.onConsole));
+    },
+    launch: (item) => launch("run", item.id, payloadKey(item), (loader, options) => loader.run(item, options), item, true),
+    stopListening: () => stopListening?.abort(),
+  });
 
   const reportsFeed = createReportsFeed(
     (reports) => {
@@ -353,7 +433,10 @@ export function createStore(): Store {
     },
 
     back() {
-      if (state.operation && hasDialog(state.operation)) {
+      // Leaving the page would let payloads keep going out behind it.
+      if (state.sequence?.phase.name === "running") {
+        sequencer.stop();
+      } else if (state.operation && hasDialog(state.operation)) {
         if (!holdsBack(state.operation)) actions.dismissOperation();
       } else if (history.state?.inApp) {
         history.back();
@@ -497,8 +580,34 @@ export function createStore(): Store {
     closeWelcome() {
       state.welcome = false;
       remember("welcomed", true);
-      emit();
+      sequencer.close();
     },
+
+    openPreset(id) {
+      if (!state.onConsole || state.loader?.mode !== "fetch" || state.sequence?.phase.name === "running") return;
+      const offer = offeredPresets(state).find(({ preset }) => preset.id === id);
+      if (offer) sequencer.open(offer);
+    },
+
+    answerRestart: sequencer.answerRestart,
+
+    startSequence() {
+      sequencer.start();
+      // The PS5 may close the page from here on, and the guide must not start over when they come back later.
+      if (state.sequence?.phase.name === "running") remember("welcomed", true);
+    },
+
+    stopSequence: sequencer.stop,
+    resumeSequence: sequencer.resume,
+
+    async answerStep(payloadId, answer) {
+      const step = state.sequence?.steps.find(({ item }) => item.id === payloadId);
+      if (!step) return null;
+      sequencer.answer(step, answer);
+      return actions.vote(step.item, answer);
+    },
+
+    closeSequence: sequencer.close,
 
     dismissOperation() {
       const { operation } = state;
@@ -537,6 +646,8 @@ export function createStore(): Store {
   // Stopping has to come before the browser cuts the connection, which would look like a console that dropped out.
   addEventListener("beforeunload", () => {
     leaving = true;
+    // Before the abort, which ends the launch as if it were done and would let the next payload go out.
+    sequencer.leave();
     stopListening?.abort();
   });
   addEventListener("pagehide", () => {
@@ -570,6 +681,12 @@ export function createStore(): Store {
       // The website leaves blocked files out itself, but the console's list is signed as a whole and can't be changed.
       if (servedByHelper()) catalog = withoutBlocked(catalog, new Set((await (await fetch("/blocked.json")).json()) as string[]));
       state.catalog = catalog.map(preferTested);
+      if (interrupted) {
+        state.sequence = restoreSequence(interrupted, state.catalog, ledger.sentAt);
+        interrupted = null;
+        if (state.sequence) state.welcome = true;
+        else showPending();
+      }
       emit();
       void reportsFeed.refresh();
       if (state.onConsole) void actions.connect();

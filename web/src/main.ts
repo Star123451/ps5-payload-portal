@@ -10,7 +10,7 @@ import { createDetail } from "./views/detail";
 import { startOpener } from "./views/opener";
 import { createOperation } from "./views/operation";
 import { createSaved } from "./views/saved";
-import { createWelcome } from "./views/welcome";
+import { createWelcome, type Welcome } from "./views/welcome";
 
 const VIEWS = { browse: createBrowse, detail: createDetail, saved: createSaved, connect: createConnect };
 
@@ -26,9 +26,9 @@ function start(): void {
   // Added here because Bun's HTML bundler insists on resolving a link to a file that only exists in the built site.
   document.head.append(h("link", { rel: "icon", type: "image/svg+xml", href: "/icon.svg" }));
   const main = h("main", { class: "shell-view" });
-  const bar = createBar(context);
   const overlay = createOperation(context);
   const guide = createWelcome(context);
+  const bar = createBar(context, guide);
   document.body.append(h("div", { class: "shell" }, main, bar.element, guide.element, overlay.element));
 
   let mounted: { key: string; view: View } | null = null;
@@ -62,6 +62,8 @@ function start(): void {
     // The list's button hints depend on the focused row, which changes without a state change.
     bar.update(activeView() ?? null);
   });
+  // The guide turns its own pages, also without a state change. Each one moves the highlight.
+  guide.element.addEventListener("focusin", () => bar.update(activeView() ?? null));
 
   function mount(): void {
     const { route } = state;
@@ -176,7 +178,7 @@ function loaderText(status: LoaderStatus, { state }: AppContext): string {
 }
 
 /** Status is always on screen; button hints only where there is a controller to press them with. */
-function createBar(context: AppContext): { element: HTMLElement; update(view: View | null): void } {
+function createBar(context: AppContext, guide: Welcome): { element: HTMLElement; update(view: View | null): void } {
   const { state, actions } = context;
   const loader = h("span");
   // Outside the button, because a live region inside it would drop the state from the button's name.
@@ -188,7 +190,8 @@ function createBar(context: AppContext): { element: HTMLElement; update(view: Vi
   const tertiary = h("span");
   const secondaryHint = h("span", null, glyph("triangle"), secondary);
   const tertiaryHint = h("span", null, glyph("square"), tertiary);
-  const backHint = h("span", null, glyph("circle"), "Back");
+  const back = h("span");
+  const backHint = h("span", null, glyph("circle"), back);
   const categoryHint = h("span", null, h("b", null, "L1"), h("b", null, "R1"), "Category");
   const hints = h("p", { class: "shell-hints", "aria-hidden": "true" }, categoryHint, h("span", null, glyph("cross"), "Select"), backHint, secondaryHint, tertiaryHint);
   hints.hidden = !state.onConsole;
@@ -203,6 +206,7 @@ function createBar(context: AppContext): { element: HTMLElement; update(view: Vi
       const { operation, route } = state;
       const canLeave = operation && hasDialog(operation) ? !holdsBack(operation) : state.welcome || route.name !== "browse" || route.category !== null || history.state?.inApp;
       backHint.hidden = !canLeave;
+      setText(back, view === guide ? guide.backLabel : "Back");
       categoryHint.hidden = state.welcome || route.name !== "browse" || (operation !== null && hasDialog(operation));
       secondaryHint.hidden = !view?.secondary;
       tertiaryHint.hidden = !view?.tertiary;

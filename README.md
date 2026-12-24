@@ -16,7 +16,9 @@ You need a jailbroken PS5 with [elfldr](https://github.com/ps5-payload-dev/elfld
 2. Open `http://portal.mart.fyi` in the PS5's browser.
 3. Choose a payload, then **Run**.
 
-The first visit shows the controls and offers a home screen icon, which appears in the Media tab. Adding it also puts a signed copy of the portal on your console, so use the icon from then on. You have to run the jailbreak again after each restart, but the icon and your saved payloads stay.
+The first visit on a console opens a short guide. It explains what the loader and payloads are, offers a small starter set to run, shows the controls and offers a home screen icon, which appears in the Media tab. You can skip it and open it again from the loader status.
+
+Adding the icon also puts a signed copy of the portal on your console, so use the icon from then on. You have to run the jailbreak again after each restart, but the icon and your saved payloads stay.
 
 **Run** starts a payload once. **Save** also keeps a copy on the console, in `/data/payload-portal`, after checking its SHA-256. Saved payloads don't start by themselves.
 

@@ -18,6 +18,8 @@ const HELP = `Usage: bun tools/dev.ts [options]
   --no-loader   act like a console whose loader isn't running
   --slow        slow down the loader's output
   --fail        make every payload fail to start
+  --fail-only ID     make only this payload fail to start
+  --download-ms N    make the loader spend N ms on each download; over 10000 outlasts the page's listening
 
 The page's calls to port 9021 go to this server's own mock loader, so several can run at once.
 Open it with a "PlayStation 5/14.00" user agent to get the console view.`;
@@ -34,6 +36,8 @@ const { values: flags } = parseArgs({
     "no-loader": { type: "boolean", default: false },
     slow: { type: "boolean", default: false },
     fail: { type: "boolean", default: false },
+    "fail-only": { type: "string" },
+    "download-ms": { type: "string", default: "0" },
     help: { type: "boolean", default: false },
   },
 });
@@ -148,9 +152,17 @@ const env: ReportsEnv = {
   VOTE_SECRET: "local development only",
 };
 
+const failOnly = flags["fail-only"];
+if (failOnly && !catalog.some(({ id }) => id === failOnly)) {
+  console.error(`--fail-only: no payload is called ${failOnly}. Known: ${catalog.map(({ id }) => id).join(", ")}`);
+  process.exit(1);
+}
+
+const itemOf = (fileName: string) => catalog.find((entry) => fileName.startsWith(entry.id));
+
 /** Invented output, since the mock would otherwise echo the file's bytes. */
 function sampleOutput(fileName: string) {
-  const item = catalog.find((entry) => fileName.startsWith(entry.id));
+  const item = itemOf(fileName);
   if (!item) return undefined;
   const last = item.webPort ? `listening on port ${item.webPort}` : "ready";
   return {
@@ -159,7 +171,14 @@ function sampleOutput(fileName: string) {
   };
 }
 
-const mock = flags["no-loader"] ? null : createMock({ port: 0, slow: flags.slow, fail: flags.fail, icon: flags.icon ? "installed" : undefined, output: sampleOutput });
+const mock = flags["no-loader"] ? null : createMock({
+  port: 0,
+  slow: flags.slow,
+  fail: failOnly ? (fileName) => itemOf(fileName)?.id === failOnly : flags.fail,
+  downloadMs: Number(flags["download-ms"]),
+  icon: flags.icon ? "installed" : undefined,
+  output: sampleOutput,
+});
 
 /** Sends the page's elfldr calls to this server; a real loader on port 9021 is never contacted. */
 const SHIM = `const realFetch = window.fetch;

@@ -29,12 +29,187 @@
 .welcome-actions {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 1.4rem;
 }
 
-/* Room for either label, so nothing shifts when it changes. */
-.welcome-next.btn {
-  min-width: 8rem;
+.guide-words {
+  display: grid;
+  gap: var(--space-3);
+  align-content: center;
+  padding: var(--space-4) var(--edge) 5rem;
+}
+
+.guide-picture {
+  display: none;
+}
+
+.guide-checks,
+.guide-queue,
+.guide-results {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.guide-again {
+  display: grid;
+  gap: 0.5rem;
+  padding-left: 1.3em;
+  font-size: var(--text-lead);
+  font-weight: 700;
+  list-style: decimal;
+}
+
+.guide-queue li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0.8rem 1.5rem;
+  border-radius: var(--radius);
+  color: var(--lichen);
+  font-size: var(--text-lead);
+}
+
+.guide-queue .is-now {
+  background: var(--shade);
+  color: var(--wool);
+}
+
+.guide-result-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+}
+
+.guide-result-head h2 {
+  font-size: var(--text-heading);
+}
+
+.guide-state,
+.guide-message {
+  color: var(--lichen);
+}
+
+.guide-message {
+  flex: 1 1 0;
+}
+
+.guide-result-actions,
+.guide-votes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.4rem;
+}
+
+.guide-result-actions {
+  margin-top: 0.75rem;
+}
+
+.guide-result-actions .btn {
+  min-height: 3.25rem;
+  padding: 0.4rem 1.3rem;
+  font-size: var(--text-body);
+}
+
+.guide-votes .btn[aria-pressed="true"]:not(:focus) {
+  background: var(--wool);
+  color: var(--spruce);
+}
+
+/* The chosen answer has a check mark, so its colour isn't the only sign. */
+.guide-votes .btn[aria-pressed="true"]::before {
+  content: "";
+  width: 0.4em;
+  height: 0.75em;
+  margin-right: 0.2em;
+  border: solid currentColor;
+  border-width: 0 0.18em 0.18em 0;
+  transform: translateY(-0.1em) rotate(45deg);
+}
+
+.guide-pick {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  padding: var(--space-4) var(--edge);
+}
+
+.guide-options {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.guide-option {
+  display: grid;
+  gap: 0.2rem;
+  padding: 1.1rem 1.5rem;
+  border-radius: var(--radius);
+  background: var(--baize);
+}
+
+.guide-option b {
+  font-size: var(--text-heading);
+  line-height: 1.2;
+}
+
+/* Which set the right side shows once the highlight has moved to Run. */
+.guide-option[aria-current="true"] {
+  background: var(--shade);
+}
+
+.guide-option:focus {
+  outline: 0.3rem solid var(--marigold);
+  outline-offset: 0.3rem;
+  background: var(--marigold);
+  color: var(--spruce);
+}
+
+.guide-panels {
+  padding: var(--space-4) var(--edge) 5rem;
+  background: var(--baize);
+}
+
+.guide-panel {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.guide-panel ul {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.guide-panel li {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr;
+  gap: 1.75rem;
+  align-items: start;
+}
+
+.guide-panel h2 {
+  font-size: var(--text-title);
+}
+
+.guide-panel h3 {
+  margin-bottom: 0.35rem;
+  font-size: var(--text-heading);
+}
+
+.guide-panel canvas {
+  width: 7.5rem;
+  height: 7.5rem;
+  border-radius: 0.4rem;
+}
+
+.guide-status {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.35rem;
+  color: var(--lichen);
 }
 
 .welcome-end {
@@ -183,22 +358,65 @@
   stroke-width: 7;
 }
 
-.welcome-words {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.welcome-words .welcome-actions {
-  margin-top: var(--space-3);
-}
-
-.welcome-tile {
-  display: none;
-}
 
 @media (min-width: 900px) and (min-aspect-ratio: 3/2) {
   .welcome {
+    display: flex;
     overflow: hidden;
+  }
+
+  .guide-stage {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .guide-words {
+    height: 100%;
+    padding: 1.5rem 0 1.5rem var(--edge);
+  }
+
+  .guide-words > .welcome-actions {
+    margin-top: 0.75rem;
+  }
+
+  .guide-results {
+    gap: 1.4rem;
+  }
+
+  /* Two payloads with three lines each fill the height, so these rows sit closer. */
+  .welcome[data-page="results"] .guide-words {
+    gap: 1.1rem;
+  }
+
+  /* The labels beside the console need more than half of this. */
+  .guide-picture {
+    position: relative;
+    display: block;
+    flex: none;
+    width: 42rem;
+    padding: 1.25rem var(--edge) 1.25rem 0;
+  }
+
+  .guide-choose {
+    display: grid;
+    grid-template-columns: 38rem 1fr;
+    height: 100%;
+  }
+
+  .guide-pick {
+    padding: 2.25rem 2rem 0 var(--edge);
+  }
+
+  .guide-options {
+    gap: 1.2rem;
+  }
+
+  .guide-panels {
+    padding: 2.25rem 3.5rem 0;
+  }
+
+  .guide-note {
+    max-width: 50rem;
   }
 
   .welcome-page {
@@ -213,33 +431,26 @@
     max-width: 26rem;
   }
 
-  .welcome-ask {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: 5rem;
-    padding: 0 9rem 0 var(--edge);
-  }
-
-  .welcome-words {
-    max-width: 56rem;
-    gap: 1.25rem;
-  }
-
   /* The icon as it will look on the console's home screen. */
   .welcome-tile {
-    display: grid;
-    flex: none;
+    position: absolute;
+    top: 14rem;
+    left: 1rem;
+    display: none;
     justify-items: center;
-    gap: 1rem;
+    gap: 0.8rem;
     font-size: var(--text-lead);
     font-weight: 600;
   }
 
+  .welcome[data-page="restart"] .welcome-tile {
+    display: grid;
+  }
+
   .welcome-tile i {
-    width: 19rem;
-    height: 19rem;
-    border-radius: 2rem;
+    width: 14rem;
+    height: 14rem;
+    border-radius: 1.6rem;
     background: url("../../../helpers/icon/icon0.svg") center / cover;
   }
 }

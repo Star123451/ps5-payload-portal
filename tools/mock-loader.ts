@@ -2,7 +2,7 @@
  * Local stand-in for elfldr plus the portal's saver and icon helpers, so the web app can be
  * exercised without a PS5. Speaks the same GET /?uri= protocol and the same log lines.
  *
- * Usage: bun tools/mock-loader.ts [--port N] [--slow] [--fail] [--icon-delay SECONDS] [--icon STATUS] [--files DIR]
+ * Usage: bun tools/mock-loader.ts [--port N] [--slow] [--fail] [--download-ms N] [--icon-delay SECONDS] [--icon STATUS] [--files DIR]
  */
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
@@ -24,8 +24,10 @@ export interface MockOptions {
   port?: number;
   /** Delay each streamed chunk by 50 ms, to exercise progress and cancel paths. */
   slow?: boolean;
-  /** Answer every non-helper payload with a fetch error, as a failing elfldr would. */
-  fail?: boolean;
+  /** Answer every non-helper payload, or those whose file name matches, with a fetch error, as a failing elfldr would. */
+  fail?: boolean | ((fileName: string) => boolean);
+  /** How long each payload that isn't a helper takes to download. Later requests wait for it, as on a real console. Default 0. */
+  downloadMs?: number;
   /** How long icon.elf works before it reports back. A real console takes about 15 s. Default 0. */
   iconDelayMs?: number;
   /** What icon.elf's status command answers first; installing and removing change it. "old" is a helper without that command. */
@@ -72,7 +74,7 @@ function text(body: string): Response {
   return new Response(body, { headers: ELFLDR_HEADERS });
 }
 
-/** Streams a task's output. The task runs without being awaited, so the body starts at once. */
+/** Streams a task's output. The task runs without being awaited, and also when the client has gone. */
 function streamed(task: (sink: Sink) => Promise<void>): Response {
   const encoder = new TextEncoder();
   let cancelled = false;
@@ -182,7 +184,24 @@ export function createMock(options: MockOptions = {}): Mock {
     }
   }
 
-  function launch(uri: string): Response {
+  /** elfldr accepts the next connection once it has downloaded and started what the one before asked for. */
+  let turn = Promise.resolve();
+  async function inTurn(uri: string): Promise<Response> {
+    const before = turn;
+    const { promise, resolve } = Promise.withResolvers<void>();
+    turn = promise;
+    await before;
+    return launch(uri, resolve);
+  }
+
+  /** Calls started() when the loader is free again, which for a payload is long before its output ends. */
+  function launch(uri: string, started: () => void): Response {
+    const name = uri.split("?")[0].split("/").pop() ?? "";
+    const isHelper = name === "saver.elf" || name === "icon.elf" || name === "portal.elf";
+    const fails = typeof options.fail === "function" ? options.fail(name) : options.fail;
+    if (uri.startsWith("http") && !isHelper && !fails) return download(uri, name, started);
+    started();
+
     if (uri === CONNECTION_TEST) return text("[elfldr.elf] Error reading HTTP payload\n");
 
     let payload: URL;
@@ -192,7 +211,6 @@ export function createMock(options: MockOptions = {}): Mock {
       return text("[elfldr.elf] Error reading HTTP payload\n");
     }
 
-    const name = payload.pathname.split("/").pop() ?? "";
     const args = payload.searchParams.get("args") ?? "";
 
     if (payload.protocol === "file:") {
@@ -226,15 +244,20 @@ export function createMock(options: MockOptions = {}): Mock {
       });
     }
 
-    if (options.fail) return text("[elfldr.elf] Error fetching payload\n");
+    return text("[elfldr.elf] Error fetching payload\n");
+  }
 
+  function download(uri: string, name: string, started: () => void): Response {
     return streamed(async (sink) => {
+      if (options.downloadMs) await sleep(options.downloadMs);
       const response = await fetch(uri).catch(() => null);
+      started();
       if (!response?.ok) {
         sink.write("[elfldr.elf] Error fetching payload\n");
         sink.close();
         return;
       }
+      const args = new URL(uri).searchParams.get("args") ?? "";
       if (!sink.write(`[mock] ${name} args: ${args}\n`)) return;
       const shown = options.output?.(name);
       if (shown) {
@@ -259,7 +282,7 @@ export function createMock(options: MockOptions = {}): Mock {
     fetch(request) {
       const url = new URL(request.url);
       if (url.pathname === "/" && url.searchParams.has("uri")) {
-        return launch(url.searchParams.get("uri") ?? "");
+        return inTurn(url.searchParams.get("uri") ?? "");
       }
       if (url.pathname.startsWith("/p/")) {
         const bytes = files[url.pathname.slice("/p/".length)];
@@ -284,6 +307,7 @@ if (import.meta.main) {
       port: { type: "string" },
       slow: { type: "boolean", default: false },
       fail: { type: "boolean", default: false },
+      "download-ms": { type: "string", default: "0" },
       "icon-delay": { type: "string", default: "0" },
       icon: { type: "string" },
       files: { type: "string" },
@@ -301,6 +325,7 @@ if (import.meta.main) {
     port: values.port === undefined ? undefined : Number(values.port),
     slow: values.slow,
     fail: values.fail,
+    downloadMs: Number(values["download-ms"]),
     iconDelayMs: Number(values["icon-delay"]) * 1000,
     icon: values.icon as MockOptions["icon"],
     files,

@@ -2,10 +2,11 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { createMock, type Mock } from "../../tools/mock-loader";
 import { fallbackItem } from "./firmware";
+import { createLoader } from "./loader";
 import { operationMessage } from "./messages";
 import { trackMetrics } from "./metrics";
 import { createStore, hasDialog, isIconIdTaken, neighbourCategory, operationItem, parseRoute } from "./store";
-import type { CatalogItem, Loader, Result, SavedPayload } from "./types";
+import type { CatalogItem, Loader, Result, RunOptions, SavedPayload } from "./types";
 
 const BYTES = new TextEncoder().encode("hello from the saved copy");
 const ITEM: CatalogItem = {
@@ -45,7 +46,7 @@ beforeAll(() => {
   };
   for (const name of stubs) Object.defineProperty(globalThis, name, { value: values[name], configurable: true, writable: true });
   globalThis.fetch = (async (input: string, init?: RequestInit) => {
-    if (input === "/catalog.json") return Response.json([ITEM, SERVER]);
+    if (input === "/catalog.json") return Response.json([ITEM, SERVER, ...SET]);
     if (input === WEB_PAGE) {
       pageQuestions++;
       if (!pageIsUp) throw new TypeError("Failed to fetch");
@@ -535,4 +536,431 @@ test("metrics name the version that was started", async () => {
   await store.context.actions.run(fallbackItem(updated)!);
   stop();
   expect(rows.filter((row) => row.event === "run").map((row) => row.payload)).toEqual(["demo@v1"]);
+});
+
+const SET: CatalogItem[] = ["aniketoshen", "ftpsrv", "web-file-manager"].map((id) => ({ ...ITEM, id, name: id }));
+type Ending = Result<"finished" | "running" | "silent">;
+const RUNNING: Ending = { ok: true, value: "running" };
+const REFUSED: Result<never> = { ok: false, reason: "loader-error", detail: "" };
+const NO_ANSWER: Result<never> = { ok: false, reason: "unreachable", detail: "" };
+
+function forgetSequences(): void {
+  for (const key of ["sent", "sequence", "pending", "launched", "welcomed"]) localStorage.setItem(key, "null");
+}
+
+/** Opens the page and gives it a loader that starts everything, unless told otherwise. The log lists what the loader was asked. */
+async function visit(answers: { run?(id: string, options: RunOptions): Ending | Promise<Ending>; check?(): Result | Promise<Result> } = {}) {
+  const store = createStore();
+  const { state, actions } = store.context;
+  await store.start();
+  await actions.refreshSaved();
+  const log: string[] = [];
+  state.loader = {
+    ...state.loader!,
+    async check() {
+      log.push("check");
+      return answers.check?.() ?? { ok: true, value: undefined };
+    },
+    async run(item, options) {
+      log.push(item.id);
+      return answers.run?.(item.id, options!) ?? RUNNING;
+    },
+  };
+  return { store, state, actions, log, sent: () => log.filter((entry) => entry !== "check") };
+}
+
+/** The first visit of a console that just started, with a preset under review. */
+async function review(answers?: Parameters<typeof visit>[0], preset = "copy-files") {
+  forgetSequences();
+  const page = await visit(answers);
+  page.actions.openPreset(preset);
+  return page;
+}
+
+type Page = Awaited<ReturnType<typeof visit>>;
+const statuses = ({ state }: Page) => state.sequence!.steps.map(({ status }) => status);
+const settled = ({ state }: Page) => until(() => state.sequence?.phase.name !== "running");
+/** Listens until it is told to stop, like a server payload. */
+const listens = (_: string, { signal }: RunOptions) => new Promise<Ending>((resolve) => signal!.addEventListener("abort", () => resolve(RUNNING)));
+
+test("a preset goes out one payload at a time, each after the loader said it is free", async () => {
+  const first = Promise.withResolvers<Ending>();
+  const page = await review({ run: (id) => (id === "ftpsrv" ? first.promise : RUNNING) });
+  const { store, state, actions, log } = page;
+  const dialogs: boolean[] = [];
+  store.subscribe(() => state.operation && dialogs.push(hasDialog(state.operation)));
+  actions.startSequence();
+  await until(() => log.length === 2);
+  await Bun.sleep(5);
+  expect(log).toEqual(["check", "ftpsrv"]);
+  expect(statuses(page)).toEqual(["sending", "waiting"]);
+
+  first.resolve(RUNNING);
+  await settled(page);
+  expect(log).toEqual(["check", "ftpsrv", "check", "web-file-manager"]);
+  expect(statuses(page)).toEqual(["running", "running"]);
+  expect(state.sequence!.phase).toEqual({ name: "done" });
+  expect(state.launched).toEqual(["ftpsrv@v1", "web-file-manager@v1"]);
+  expect(dialogs.length).toBeGreaterThan(0);
+  expect(dialogs).not.toContain(true);
+});
+
+test("starting a preset remembers the guide as seen but leaves it open", async () => {
+  const page = await review();
+  expect(localStorage.getItem("welcomed")).toBe("null");
+  page.actions.startSequence();
+  expect(localStorage.getItem("welcomed")).toBe("true");
+  expect(page.state.welcome).toBe(true);
+  await settled(page);
+});
+
+test("a silent payload doesn't hold up the next one and stays unknown", async () => {
+  const page = await review({ run: (id) => (id === "ftpsrv" ? { ok: true, value: "silent" } : RUNNING) });
+  page.actions.startSequence();
+  await settled(page);
+  expect(statuses(page)).toEqual(["silent", "running"]);
+});
+
+test("a loader that is still busy with a download is asked again before anything is sent", async () => {
+  let asked = 0;
+  const page = await review({ check: () => (++asked < 3 ? NO_ANSWER : { ok: true, value: undefined }) });
+  page.actions.startSequence();
+  await settled(page);
+  expect(page.log).toEqual(["check", "check", "check", "ftpsrv", "check", "web-file-manager"]);
+});
+
+test("a loader that never answers pauses the preset with nothing sent", async () => {
+  const page = await review({ check: () => NO_ANSWER });
+  page.actions.startSequence();
+  await settled(page);
+  expect(page.log).toEqual(["check", "check", "check"]);
+  expect(page.state.sequence!.phase).toEqual({ name: "paused", why: "loader", stepId: "ftpsrv" });
+  expect(page.state.loaderStatus).toMatchObject({ state: "failed", reason: "unreachable" });
+  expect(statuses(page)).toEqual(["waiting", "waiting"]);
+  // Nothing was sent, so there is nothing to report on.
+  page.actions.stopSequence();
+  expect(page.state.sequence).toBeNull();
+});
+
+test.each([
+  ["continue", ["ftpsrv", "web-file-manager"], ["failed", "running"]],
+  ["retry", ["ftpsrv", "ftpsrv", "web-file-manager"], ["running", "running"]],
+] as const)("a payload that didn't start pauses the preset: %s", async (choice, sent, ends) => {
+  let refused = false;
+  const page = await review({
+    run() {
+      if (refused) return RUNNING;
+      refused = true;
+      return REFUSED;
+    },
+  });
+  page.actions.startSequence();
+  await settled(page);
+  expect(page.state.sequence!.phase).toEqual({ name: "paused", why: "failed", stepId: "ftpsrv" });
+  expect(page.state.sequence!.steps[0].operation?.reason).toBe("loader-error");
+  expect(JSON.parse(localStorage.getItem("sent")!)).toEqual({});
+  page.actions.resumeSequence(choice);
+  await settled(page);
+  expect(page.sent()).toEqual([...sent]);
+  expect(statuses(page)).toEqual([...ends]);
+});
+
+test.each([["connection-lost", LOST], ["unreachable", NO_ANSWER]] as const)("a launch that ends as %s may be running, so nothing more is sent without a choice", async (_, ending) => {
+  const page = await review({ run: () => ending });
+  page.actions.startSequence();
+  await settled(page);
+  await Bun.sleep(5);
+  expect(page.sent()).toEqual(["ftpsrv"]);
+  expect(page.state.sequence!.phase).toEqual({ name: "paused", why: "lost", stepId: "ftpsrv" });
+  expect(statuses(page)).toEqual(["lost", "waiting"]);
+  expect(JSON.parse(localStorage.getItem("sent")!)).toHaveProperty("ftpsrv");
+});
+
+test("Circle stops a running preset and stays on the page", async () => {
+  const page = await review({ run: listens });
+  page.actions.startSequence();
+  await until(() => page.sent().length === 1);
+  const { route } = page.state;
+  page.actions.back();
+  expect(page.state.sequence!.phase).toEqual({ name: "paused", why: "stopped", stepId: "ftpsrv" });
+  await until(() => statuses(page)[0] !== "sending");
+  await Bun.sleep(5);
+  expect(page.sent()).toEqual(["ftpsrv"]);
+  expect(page.state.route).toBe(route);
+  page.actions.stopSequence();
+  expect(page.state.sequence!.phase).toEqual({ name: "done" });
+});
+
+test("stopping during the loader check sends nothing", async () => {
+  const check = Promise.withResolvers<Result>();
+  const page = await review({ check: () => check.promise });
+  page.actions.startSequence();
+  await until(() => page.log.length === 1);
+  page.actions.stopSequence();
+  check.resolve({ ok: true, value: undefined });
+  await Bun.sleep(5);
+  expect(page.sent()).toEqual([]);
+  expect(statuses(page)).toEqual(["waiting", "waiting"]);
+});
+
+test("stopping and continuing at once sends each payload exactly once", async () => {
+  const page = await review({ run: (id, options) => (id === "ftpsrv" ? listens(id, options) : RUNNING) });
+  page.actions.startSequence();
+  await until(() => page.sent().length === 1);
+  page.actions.stopSequence();
+  page.actions.resumeSequence("retry");
+  await settled(page);
+  expect(page.sent()).toEqual(["ftpsrv", "web-file-manager"]);
+});
+
+test("a payload stopped before its request went out isn't remembered as sent", async () => {
+  const page = await review();
+  page.state.catalog = SET.map((item) => (item.id === "ftpsrv" ? { ...item, webPort: SERVER.webPort } : item));
+  page.actions.openPreset("copy-files");
+  const fetchBefore = globalThis.fetch;
+  let questions = 0;
+  globalThis.fetch = (async (input: string, init?: RequestInit) => {
+    if (input !== WEB_PAGE) return fetchBefore(input, init);
+    // The first question comes before the launch, the second is part of it.
+    if (++questions === 2) page.actions.stopSequence();
+    throw new TypeError("Failed to fetch");
+  }) as typeof fetch;
+  try {
+    page.actions.startSequence();
+    await until(() => questions >= 2 && statuses(page)[0] !== "sending");
+  } finally {
+    globalThis.fetch = fetchBefore;
+    listeners.get("pagehide")!({});
+  }
+  expect(page.sent()).toEqual([]);
+  expect(statuses(page)).toEqual(["waiting", "waiting"]);
+  expect(page.state.launched).toEqual([]);
+  expect(recalled("sent")).toBeNull();
+});
+
+const recalled = (key: string) => JSON.parse(localStorage.getItem(key)!);
+
+test("leaving the page pauses the preset instead of sending the next payload", async () => {
+  const page = await review({ run: listens });
+  page.actions.startSequence();
+  await until(() => page.sent().length === 1);
+  listeners.get("beforeunload")!({});
+  await until(() => statuses(page)[0] === "running");
+  listeners.get("pageshow")!({ persisted: true });
+  await Bun.sleep(5);
+  expect(page.sent()).toEqual(["ftpsrv"]);
+  expect(page.state.sequence!.phase).toEqual({ name: "paused", why: "returned", stepId: "ftpsrv" });
+});
+
+/** The PS5 kills the page without any event while it listens to the first payload. */
+async function killed() {
+  const page = await review({ run: () => new Promise(() => {}) });
+  page.actions.startSequence();
+  await until(() => page.sent().length === 1);
+}
+
+test("a page that was killed comes back to its preset, and only what wasn't sent goes out", async () => {
+  await killed();
+  const back = await visit();
+  expect(back.state.welcome).toBe(true);
+  expect(back.state.route).toEqual({ name: "browse", category: null });
+  expect(back.state.launched).toEqual(["ftpsrv@v1"]);
+  expect(back.state.sequence!.phase).toEqual({ name: "paused", why: "returned", stepId: "ftpsrv" });
+  expect(statuses(back)).toEqual(["cut-off", "waiting"]);
+  await Bun.sleep(5);
+  expect(back.sent()).toEqual([]);
+
+  back.actions.resumeSequence("continue");
+  await settled(back);
+  expect(back.sent()).toEqual(["web-file-manager"]);
+  expect(statuses(back)).toEqual(["cut-off", "running"]);
+});
+
+test("a page killed during the loader check knows that nothing was sent", async () => {
+  const page = await review({ check: () => new Promise(() => {}) });
+  page.actions.startSequence();
+  await until(() => page.log.length === 1);
+  expect(statuses(await visit())).toEqual(["waiting", "waiting"]);
+});
+
+test("a restart after coming back sends everything again", async () => {
+  await killed();
+  const back = await visit();
+  back.actions.answerRestart(true);
+  expect(back.state.sequence!.phase).toEqual({ name: "review", askRestart: false });
+  back.actions.startSequence();
+  await settled(back);
+  expect(back.sent()).toEqual(["ftpsrv", "web-file-manager"]);
+});
+
+test("coming back from a payload's page reopens the results until the guide is closed", async () => {
+  const page = await review();
+  page.actions.startSequence();
+  await settled(page);
+  expect(await page.actions.answerStep("ftpsrv", "works")).toBe("Your report wasn't counted. Reload the page and try again.");
+
+  const back = await visit();
+  expect(back.state.welcome).toBe(true);
+  expect(back.state.sequence!.phase).toEqual({ name: "done" });
+  expect(statuses(back)).toEqual(["running", "running"]);
+  expect(back.state.sequence!.steps.map(({ answer }) => answer)).toEqual(["works", null]);
+  back.actions.closeWelcome();
+  expect(back.state.sequence).toBeNull();
+
+  const later = await visit();
+  expect(later.state.sequence).toBeNull();
+  expect(later.state.welcome).toBe(false);
+});
+
+test("a preset interrupted long ago is dropped, but its payloads are still asked about", async () => {
+  await killed();
+  localStorage.setItem("sequence", JSON.stringify({ ...recalled("sequence"), at: Date.now() - 31 * 60_000 }));
+  const back = await visit();
+  expect(back.state.sequence).toBeNull();
+  expect(back.state.route).toEqual({ name: "detail", id: "ftpsrv" });
+  back.actions.openPreset("copy-files");
+  expect(back.state.sequence!.phase).toEqual({ name: "review", askRestart: true });
+});
+
+test("a preset whose payload was updated meanwhile isn't resumed", async () => {
+  await killed();
+  const record = recalled("sequence");
+  record.steps[1].version = "v0";
+  localStorage.setItem("sequence", JSON.stringify(record));
+  const back = await visit();
+  expect(back.state.sequence).toBeNull();
+  // The question about the payload that was under way comes first instead.
+  expect(back.state.route).toEqual({ name: "detail", id: "ftpsrv" });
+});
+
+test.each([
+  [true, ["ftpsrv", "web-file-manager"], ["running", "running"]],
+  [false, ["web-file-manager"], ["sent-before", "running"]],
+] as const)("what an earlier visit sent waits for an answer about a restart: %s", async (restarted, sent, ends) => {
+  forgetSequences();
+  await (await visit()).actions.run(SET[1]);
+  const page = await visit();
+  page.actions.openPreset("copy-files");
+  page.actions.startSequence();
+  expect(page.state.sequence!.phase).toEqual({ name: "review", askRestart: true });
+  page.actions.answerRestart(restarted);
+  page.actions.startSequence();
+  await settled(page);
+  expect(page.sent()).toEqual([...sent]);
+  expect(statuses(page)).toEqual([...ends]);
+});
+
+test("what this page sent is skipped without a question", async () => {
+  forgetSequences();
+  const page = await visit();
+  await page.actions.run(SET[1]);
+  page.actions.openPreset("copy-files");
+  expect(page.state.sequence!.phase).toEqual({ name: "review", askRestart: false });
+  expect(statuses(page)).toEqual(["sent-before", "waiting"]);
+});
+
+test("a second launch that fails doesn't hide that the first may still be running", async () => {
+  forgetSequences();
+  let launches = 0;
+  const page = await visit({ run: () => (++launches === 1 ? RUNNING : REFUSED) });
+  await page.actions.run(SET[1]);
+  await page.actions.run(SET[1]);
+  page.actions.openPreset("copy-files");
+  expect(statuses(page)).toEqual(["sent-before", "waiting"]);
+});
+
+test("a payload launched on some earlier day is sent, since only what may still run is skipped", async () => {
+  forgetSequences();
+  localStorage.setItem("launched", JSON.stringify(["ftpsrv@v1"]));
+  const page = await visit();
+  page.actions.openPreset("copy-files");
+  expect(page.state.sequence!.phase).toEqual({ name: "review", askRestart: false });
+  expect(statuses(page)).toEqual(["waiting", "waiting"]);
+});
+
+test("AniketosHEN isn't sent beside another kstuff", async () => {
+  forgetSequences();
+  const page = await visit();
+  await page.actions.run({ ...ITEM, id: "kstuff-ng" });
+  page.actions.openPreset("home-tools");
+  expect(statuses(page)).toEqual(["clash"]);
+  page.actions.startSequence();
+  await settled(page);
+  expect(page.sent()).toEqual(["kstuff-ng"]);
+});
+
+test("a payload whose web page already answers isn't started a second time", async () => {
+  const page = await review();
+  page.state.catalog = SET.map((item) => (item.id === "web-file-manager" ? { ...item, webPort: SERVER.webPort } : item));
+  page.actions.openPreset("copy-files");
+  pageIsUp = true;
+  page.actions.startSequence();
+  await settled(page);
+  expect(page.sent()).toEqual(["ftpsrv"]);
+  expect(statuses(page)).toEqual(["running", "page-answers"]);
+});
+
+test("a preset doesn't start while a closed icon dialog's work goes on", async () => {
+  const icon = Promise.withResolvers<Result>();
+  const page = await review();
+  page.state.loader = { ...page.state.loader!, addIcon: () => icon.promise };
+  const adding = page.actions.addIcon();
+  page.actions.dismissOperation();
+  page.actions.startSequence();
+  expect(page.state.sequence!.phase.name).toBe("review");
+  icon.resolve({ ok: true, value: undefined });
+  await adding;
+  expect(page.log).toEqual([]);
+});
+
+test("closing the guide while a preset runs sends nothing more and forgets it", async () => {
+  const page = await review({ run: listens });
+  page.actions.startSequence();
+  await until(() => page.sent().length === 1);
+  page.actions.closeWelcome();
+  await until(() => page.state.operation?.outcome !== "working");
+  await Bun.sleep(5);
+  expect(page.sent()).toEqual(["ftpsrv"]);
+  expect(page.state.sequence).toBeNull();
+  expect(recalled("sequence")).toBeNull();
+});
+
+test("a preset loads even when the browser refuses storage", async () => {
+  const storage = globalThis.localStorage;
+  const refuse = () => {
+    throw new Error("storage is blocked");
+  };
+  Object.defineProperty(globalThis, "localStorage", { value: { getItem: refuse, setItem: refuse }, configurable: true, writable: true });
+  try {
+    const page = await visit();
+    page.actions.openPreset("copy-files");
+    page.actions.startSequence();
+    await settled(page);
+    expect(statuses(page)).toEqual(["running", "running"]);
+  } finally {
+    Object.defineProperty(globalThis, "localStorage", { value: storage, configurable: true, writable: true });
+  }
+});
+
+test("each payload of a preset is counted with its own outcome", async () => {
+  const page = await review({ run: (id) => ({ ok: true, value: id === "ftpsrv" ? "running" : "silent" }) });
+  const rows: { event: string; payload: string; outcome: string }[] = [];
+  const stop = trackMetrics(page.store, { send: (row) => rows.push(row), storage: { getItem: () => null, setItem() {} }, today: () => "2026-12-24", screen: () => "", onLeave: () => () => {} });
+  page.actions.startSequence();
+  await settled(page);
+  stop();
+  expect(rows.filter((row) => row.event === "run").map(({ payload, outcome }) => [payload, outcome])).toEqual([["ftpsrv@v1", "running"], ["web-file-manager@v1", "silent"]]);
+});
+
+test("the loader answers a check only after the download before it", async () => {
+  const slow = createMock({ port: 0, files: { "demo.elf": BYTES }, downloadMs: 400 });
+  try {
+    const origin = `http://127.0.0.1:${slow.port}`;
+    const impatient = createLoader({ kind: "console" }, { origin, port: slow.port, listenMs: 50 });
+    expect(await impatient.run(ITEM)).toEqual({ ok: true, value: "silent" });
+    expect(await impatient.check()).toMatchObject({ ok: false, reason: "unreachable" });
+    expect(await createLoader({ kind: "console" }, { origin, port: slow.port, listenMs: 5_000 }).check()).toEqual({ ok: true, value: undefined });
+  } finally {
+    slow.stop();
+  }
 });

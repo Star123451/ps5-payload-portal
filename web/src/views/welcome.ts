@@ -1,208 +1,179 @@
 import type { AppContext, View } from "../app-types";
-import { h, setText } from "../dom";
-import { activationGrace, arrowDirection, keyAction, type Direction, type KeyAction } from "../input";
-import { hasDialog } from "../store";
-import { CONTROLLER_SVG } from "./controller";
+import { h } from "../dom";
+import { activationGrace } from "../input";
+import { offeredPresets } from "../presets";
+import { createConsoleArt } from "./console-art";
+import { createChoosePage } from "./guide-choose";
+import { createControlsPage } from "./guide-controls";
+import { createCheckingPage, createMissingPage, createNoPresetPage, createPayloadPage, createRestartPage, createStartPage } from "./guide-intro";
+import type { GuidePage } from "./guide-page";
+import { createAskPage, createLoadingPage, createPausedPage, createResultsPage } from "./guide-run";
 
-/** The first-visit guide: what each button does, then the home screen icon. */
+/** The first-visit guide: what a jailbreak, the loader and a payload are, a first set to load, and the controls. */
 
 export interface Welcome extends View {
-  /** Circle. On the controls page the first press only shows what it does. */
+  /** Circle. */
   back(): void;
+  /** What Circle does here, for the button hints. */
+  readonly backLabel: string;
 }
 
-type Control = Direction | KeyAction | "cross" | "stick";
+/** How far the person got. Where a set is loading, its phase decides the page instead. */
+type Step = "start" | "payload" | "choose" | "restart" | "controls";
 
-const MEANING: Record<Control, string> = {
-  up: "Move",
-  down: "Move",
-  left: "Move",
-  right: "Move",
-  cross: "Select",
-  stick: "Move the cursor",
-  back: "Go back",
-  secondary: "Details",
-  tertiary: "Save",
-  previous: "Change category",
-  next: "Change category",
-};
-/** Long enough to see Cross light up before its press moves on. */
-const SHOW_PRESS_MS = 350;
+/** Often enough for a steady weave, without redrawing on every frame. */
+const TICK_MS = 100;
 
-export function createWelcome({ state, actions }: AppContext): Welcome {
-  const pad = createPad();
-  const heard = h("p", { class: "visually-hidden", role: "status" });
+export function createWelcome(context: AppContext): Welcome {
+  const { state, actions } = context;
+  const art = createConsoleArt();
+  const tile = h("div", { class: "welcome-tile", "aria-hidden": "true" }, h("i"), h("span", null, "Payload Portal"));
+  const stage = h("div", { class: "guide-stage" });
+  const picture = h("div", { class: "guide-picture", "aria-hidden": "true" }, art.element, tile);
+  const element = h("div", { class: "welcome", role: "dialog", "aria-labelledby": "guide-title", hidden: true }, stage, picture);
 
-  let page: "controls" | "icon" | null = null;
-  let leaving = 0;
-  let circleShown = false;
-  let addingIcon = false;
+  let step: Step = "start";
+  /** The set chosen last, null for picking from the list. */
+  let chosen: string | null | undefined;
+  let page: GuidePage | null = null;
+  let shown = "";
+  let ticks: ReturnType<typeof setInterval> | undefined;
 
-  const button = (label: string, onClick: () => void) => h("button", { class: "btn", type: "button", click: onClick }, label);
+  const go = (to: Step) => {
+    step = to;
+    update();
+  };
 
-  const next = button("Next", () => afterPress(() => (state.iconInstalled === true ? actions.closeWelcome() : show("icon"))));
-  next.classList.add("welcome-next");
-  const skip = button("Skip", () => afterPress(actions.closeWelcome));
-  const circleHint = h("p", { class: "welcome-tip" });
-  const controls = h("section", { class: "welcome-page", "aria-labelledby": "welcome-controls" },
-    h("div", { class: "welcome-head" }, h("h1", { id: "welcome-controls" }, "Getting around"), h("p", { class: "welcome-lead" }, "Press a button to see what it does.")),
-    pad.element,
-    h("ul", { class: "visually-hidden" }, ...["D-pad: move", "Left stick: move the cursor", "Cross: select", "Circle: go back", "L1 and R1: change category", "Triangle: details", "Square: save"].map((line) => h("li", null, line))),
-    h("div", { class: "welcome-end" },
-      h("div", { class: "welcome-actions" }, next, skip),
-      h("div", null, h("p", null, "Choosing a payload takes you to Run. Press Cross again to start it."), circleHint)));
-
-  const iconTitle = h("h1", { id: "welcome-icon" });
-  const iconText = h("p", { class: "welcome-lead" });
-  const add = button("Add icon", () => {
-    void actions.addIcon();
-    addingIcon = state.operation?.kind === "add-icon";
-  });
-  const notNow = button("Not now", actions.closeWelcome);
-  const icon = h("section", { class: "welcome-page welcome-ask", "aria-labelledby": "welcome-icon" },
-    h("div", { class: "welcome-words" }, iconTitle, iconText,
-      h("p", null, "You still have to run your jailbreak after each restart."),
-      h("div", { class: "welcome-actions" }, add, notNow)),
-    h("div", { class: "welcome-tile", "aria-hidden": "true" }, h("i"), h("span", null, "Payload Portal")));
-
-  const element = h("div", { class: "welcome", role: "dialog", hidden: true }, controls, icon, heard);
-
-  function show(target: "controls" | "icon"): void {
-    page = target;
-    controls.hidden = target !== "controls";
-    icon.hidden = target !== "icon";
-    element.setAttribute("aria-labelledby", `welcome-${target}`);
-    updateIcon();
-    focusOn(target === "controls" ? next : add.hidden ? notNow : add);
+  /** Names the page to show. A new name is a new page, with a new highlight. */
+  function pageName(): string {
+    const { sequence, loaderStatus } = state;
+    const phase = sequence?.phase;
+    const after = step === "restart" || step === "controls";
+    if (sequence && phase?.name === "running") return "loading";
+    // Checking again keeps the page that asked for it.
+    const noLoader = loaderStatus.state === "failed" || (loaderStatus.state === "checking" && shown === "missing");
+    if (sequence && phase?.name === "paused") {
+      const waiting = sequence.steps.filter(({ status }) => status === "waiting").length;
+      const finished = waiting === 0 && (phase.why === "stopped" || phase.why === "returned");
+      if (finished) return after ? step : "results";
+      // The count is part of the name, because a stopped payload settles a moment after the page opens.
+      if (phase.why !== "returned" || !noLoader) return `paused ${phase.why} ${phase.stepId} ${waiting}`;
+    }
+    if (after) return step;
+    if (phase?.name === "done") return "results";
+    if (noLoader) return "missing";
+    if (phase?.name === "review" && phase.askRestart) return "ask";
+    if (step === "start") return loaderStatus.state === "ready" ? "start" : "checking";
+    return step === "choose" && offeredPresets(state).length === 0 ? "none" : step;
   }
 
-  /** The mark brings the highlight back here if anything ever takes it away. */
-  function focusOn(start: HTMLButtonElement): void {
-    for (const each of [next, skip, add, notNow]) each.toggleAttribute("data-focus-default", each === start);
-    start.focus();
+  function build(name: string): GuidePage {
+    const { sequence } = state;
+    const close = actions.closeWelcome;
+    const afterSet = () => go("restart");
+    switch (name) {
+      case "checking":
+        return createCheckingPage(close);
+      case "start":
+        return createStartPage(() => go("payload"), close);
+      case "missing":
+        return createMissingPage(context, close);
+      case "payload":
+        return createPayloadPage(offeredPresets(state)[0]?.items[0] ?? state.catalog[0], { next: () => go("choose"), skip: close, back: () => go("start") });
+      case "none":
+        return createNoPresetPage(state.firmware, afterSet, () => go("payload"));
+      case "choose":
+        return createChoosePage(context, offeredPresets(state), chosen, { run: startSet, own: pickOwn, back: () => go("payload") });
+      case "ask":
+        return createAskPage(context, sequence!, (restarted) => {
+          actions.answerRestart(restarted);
+          actions.startSequence();
+        }, actions.closeSequence);
+      case "loading":
+        return createLoadingPage(context, sequence!);
+      case "results":
+        return createResultsPage(context, sequence!, { next: afterSet, close });
+      case "restart":
+        return createRestartPage(context, () => go("controls"), () => go("choose"));
+      case "controls":
+        return createControlsPage(close, () => go("restart"));
+      default:
+        return createPausedPage(context, sequence!);
+    }
+  }
+
+  function pickOwn(): void {
+    chosen = null;
+    go("restart");
+  }
+
+  function startSet(presetId: string): void {
+    chosen = presetId;
+    actions.openPreset(presetId);
+    const phase = state.sequence?.phase;
+    // With an open question the guide shows it first, and its answer starts the set.
+    if (phase?.name === "review" && !phase.askRestart) actions.startSequence();
+  }
+
+  function draw(): void {
+    if (page?.picture) art.update(page.picture());
+  }
+
+  function open(name: string): void {
+    page?.destroy?.();
+    clearInterval(ticks);
+    shown = name;
+    page = build(name);
+    page.update?.();
+    // The mark brings the highlight back here if anything ever takes it away.
+    page.start.setAttribute("data-focus-default", "");
+    element.dataset.page = name.split(" ")[0];
+    picture.hidden = !page.picture;
+    stage.replaceChildren(page.element);
+    draw();
+    if (name === "loading") ticks = setInterval(draw, TICK_MS);
+    page.start.focus();
     activationGrace.arm();
   }
 
-  function updateIcon(): void {
-    // Behind its dialog the page stays as it was, so nothing shifts when the dialog closes.
-    if (state.operation && hasDialog(state.operation)) return;
-    const offered = state.loaderStatus.state === "ready" && state.operation?.outcome !== "working";
-    // The focused button must not vanish under the person's thumb.
-    if (!offered && document.activeElement === add) focusOn(notNow);
-    add.hidden = !offered;
-    setText(notNow, offered ? "Not now" : "Start");
-    setText(iconTitle, offered ? "Add Payload Portal to your home screen?" : "You can add a home screen icon later");
-    setText(iconText, offered
-      ? "Next time, open it from the Media tab. No address to type."
-      : "Once the loader is ready, select its status at the bottom left.");
+  function update(): void {
+    if (!state.welcome) {
+      if (!page) return;
+      page.destroy?.();
+      clearInterval(ticks);
+      page = null;
+      shown = "";
+      step = "start";
+      chosen = undefined;
+      element.hidden = true;
+      element.removeAttribute("aria-modal");
+      stage.replaceChildren();
+      return;
+    }
+    // Focus is confined to anything marked modal, so the mark comes and goes with the guide.
+    element.hidden = false;
+    element.setAttribute("aria-modal", "true");
+    const name = pageName();
+    if (name !== shown) return open(name);
+    page?.update?.();
+    draw();
   }
-
-  function afterPress(action: () => void): void {
-    if (leaving) return;
-    light("cross");
-    leaving = window.setTimeout(() => {
-      leaving = 0;
-      if (state.welcome) action();
-    }, SHOW_PRESS_MS);
-  }
-
-  function light(control: Control): void {
-    pad.light(control);
-    setText(heard, MEANING[control]);
-  }
-
-  // Capture phase, because the arrows and Circle are acted on further down and may be stopped there.
-  document.addEventListener("keydown", (event) => {
-    if (page !== "controls" || element.inert) return;
-    const direction = arrowDirection(event.key);
-    if (direction) return light(direction);
-    const action = keyAction(event.key, event.keyCode);
-    if (action) light(action);
-  }, true);
 
   // A press on an empty spot would otherwise take the highlight away, even one the pause then ignores.
   element.addEventListener("mousedown", (event) => {
-    if (event.target instanceof Element && !event.target.closest("button")) event.preventDefault();
-  });
-  let cursor = "";
-  element.addEventListener("pointermove", ({ screenX, screenY }) => {
-    // The first report only says where the cursor rests.
-    const moved = cursor !== "" && cursor !== `${screenX},${screenY}`;
-    cursor = `${screenX},${screenY}`;
-    if (moved && page === "controls") pad.light("stick");
-  });
-  element.addEventListener("click", (event) => {
-    if (page === "controls" && event.target instanceof Element && !event.target.closest("button")) light("cross");
+    if (event.target instanceof Element && !event.target.closest("button, a")) event.preventDefault();
   });
 
   return {
     element,
-    update() {
-      if (addingIcon && !(state.operation && hasDialog(state.operation))) {
-        addingIcon = false;
-        // Closing emits, and this already runs inside an update.
-        queueMicrotask(() => state.welcome && actions.closeWelcome());
-      }
-      if (!state.welcome) {
-        if (page === null) return;
-        page = null;
-        clearTimeout(leaving);
-        leaving = 0;
-        element.hidden = true;
-        element.removeAttribute("aria-modal");
-        return;
-      }
-      // The console answers while the first page shows. With an icon already there, nothing is left to offer.
-      setText(next, state.iconInstalled === true ? "Start" : "Next");
-      if (page !== null) {
-        updateIcon();
-        return;
-      }
-      circleShown = false;
-      setText(circleHint, "You can also point with the cursor.");
-      pad.reset();
-      // Focus is confined to anything marked modal, so the mark comes and goes with the guide.
-      element.hidden = false;
-      element.setAttribute("aria-modal", "true");
-      show("controls");
-    },
+    update,
     back() {
-      if (page === "icon") {
-        show("controls");
-      } else if (circleShown) {
-        actions.closeWelcome();
-      } else {
-        circleShown = true;
-        setText(circleHint, "Press Circle again to close this guide.");
-        setText(heard, "Go back. Press Circle again to close this guide.");
-      }
+      // Circle stops a set. A press just as the last payload ends must not throw the results away.
+      if ((element.dataset.page === "results" || element.dataset.page === "paused") && activationGrace.blocks()) return;
+      page?.back.run();
     },
-  };
-}
-
-/** The drawing, with the parts that answer a press. Controls are named in data-control, their words in data-label. */
-function createPad(): { element: Element; light(control: Control): void; reset(): void } {
-  const template = document.createElement("template");
-  template.innerHTML = CONTROLLER_SVG;
-  const element = template.content.firstElementChild!;
-  const parts = [...element.querySelectorAll<SVGElement>("[data-control], [data-label]")];
-  let timer = 0;
-
-  return {
-    element,
-    light(control) {
-      clearTimeout(timer);
-      for (const part of parts) {
-        const names = part.dataset.control ?? part.dataset.label ?? "";
-        const pressed = names.split(" ").includes(control);
-        part.classList.toggle("is-pressed", pressed);
-        if (pressed) part.classList.add("is-tried");
-      }
-      timer = window.setTimeout(() => parts.forEach((part) => part.classList.remove("is-pressed")), 600);
-    },
-    reset() {
-      clearTimeout(timer);
-      for (const part of parts) part.classList.remove("is-pressed", "is-tried");
+    get backLabel() {
+      return page?.back.label ?? "Back";
     },
   };
 }

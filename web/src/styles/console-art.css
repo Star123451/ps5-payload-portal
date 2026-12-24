@@ -1,0 +1,202 @@
+/* Sizes are in units of the drawing's 300 by 640; console-art.ts sets --unit. */
+.console-art {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.console-art.is-narrow {
+  justify-content: center;
+}
+
+/* Out of the flow, so the drawing never props open the space that it measures. */
+.console-stage {
+  position: absolute;
+  width: calc(var(--unit) * 300);
+  height: calc(var(--unit) * 640);
+}
+
+.console-drawing,
+.console-drawing svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.console-stand {
+  fill: var(--shade);
+  stroke: #2f6556;
+  stroke-width: 2.5;
+}
+
+.console-core,
+.console-disc {
+  fill: var(--shade);
+}
+
+.console-shell {
+  fill: var(--wool);
+}
+
+.console-collar {
+  fill: #cfc8b4;
+}
+
+.console-vents {
+  fill: none;
+  stroke: #2f6556;
+  stroke-width: 3;
+}
+
+.console-light {
+  fill: none;
+  stroke: #8dbbdd;
+  stroke-width: 3;
+}
+
+.console-ports,
+.console-buttons {
+  fill: none;
+  stroke: #7f9688;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.console-buttons {
+  stroke-width: 4;
+}
+
+.console-loader {
+  fill: var(--baize);
+}
+
+.console-lamp {
+  fill: var(--wool);
+  stroke-width: 5;
+}
+
+.console-art[data-loader="checking"] .console-lamp {
+  fill: none;
+  stroke: var(--lichen);
+}
+
+.console-art[data-loader="missing"] .console-lamp {
+  fill: none;
+  stroke: var(--madder);
+}
+
+.console-art[data-loader="missing"] .console-loader {
+  fill: none;
+  stroke: #2f6556;
+  stroke-width: 2.5;
+  stroke-dasharray: 8 6;
+}
+
+/* Cut to the core's taper rather than squeezed, so the threads stay as wide further down and can be seen from the couch. */
+.console-cloth {
+  position: absolute;
+  top: calc(var(--unit) * 86);
+  left: calc(var(--unit) * 95);
+  display: flex;
+  flex-direction: column;
+  width: calc(var(--unit) * 98);
+  height: calc(var(--unit) * 414);
+  -webkit-clip-path: polygon(0 0, 100% 0, 78.9% 100%, 21.1% 100%);
+  clip-path: polygon(0 0, 100% 0, 78.9% 100%, 21.1% 100%);
+}
+
+.console-cloth canvas {
+  display: block;
+  flex: none;
+  width: 100%;
+  height: calc(var(--share) * 100%);
+}
+
+/* Two plain cloths look the same, so a gap shows where one payload ends. */
+.console-cloth canvas[data-look] + canvas[data-look] {
+  border-top: calc(var(--unit) * 4) solid var(--shade);
+}
+
+.console-cloth .console-bare {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+}
+
+/* Nothing can be started without the loader, so there are no threads to weave on. */
+.console-art.is-empty[data-loader="missing"] .console-bare {
+  visibility: hidden;
+}
+
+/* The ports lie behind the cloth, so they only show in a core without any. */
+.console-art:not(.is-empty) .console-ports,
+.console-art:not([data-loader="missing"]) .console-ports {
+  display: none;
+}
+
+/* The threads of a payload that didn't start are cut. */
+.console-cloth canvas[data-look="failed"] {
+  -webkit-mask: linear-gradient(#000 38%, transparent 38% 62%, #000 62%);
+  mask: linear-gradient(#000 38%, transparent 38% 62%, #000 62%);
+}
+
+.console-labels {
+  position: absolute;
+  top: 0;
+  right: 100%;
+  height: 100%;
+  font-size: var(--text-lead);
+  line-height: 1.2;
+}
+
+.is-narrow .console-labels {
+  display: none;
+}
+
+.console-label {
+  position: absolute;
+  top: calc(var(--unit) * var(--y));
+  right: 0;
+  left: 0;
+  display: grid;
+  padding-right: 0.8em;
+  text-align: right;
+  transform: translateY(-50%);
+}
+
+.console-label span {
+  color: var(--lichen);
+  font-size: var(--text-body);
+}
+
+.console-label[data-look="failed"] span {
+  color: var(--madder);
+}
+
+/* A middle tone, because the lines cross both the light shell and the dark page. */
+.console-label::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: calc(var(--unit) * var(--reach));
+  height: 3px;
+  margin-top: -1.5px;
+  background: #7f9d90;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .console-art[data-loader="checking"] .console-lamp {
+    animation: console-look 1.2s ease-in-out infinite alternate;
+  }
+
+  @keyframes console-look {
+    to {
+      opacity: 0.25;
+    }
+  }
+}

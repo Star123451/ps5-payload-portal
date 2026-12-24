@@ -33,6 +33,54 @@ export interface Operation {
   webPage?: "waiting" | "ready" | "no-answer";
 }
 
+/** A reviewed set of payloads for one purpose, offered in the first-visit guide. */
+export interface Preset {
+  id: string;
+  name: string;
+  /** What the person can do afterwards. */
+  purpose: string;
+  /** In launch order. */
+  payloads: readonly { id: string; does: string; use: string }[];
+}
+
+export type StepStatus =
+  | "waiting"
+  | "sending"
+  | "finished"
+  | "running"
+  | "silent"
+  | "failed"
+  | "lost" // the connection dropped or never answered, so it may be running
+  | "cut-off" // our page went away after it may have been sent
+  | "sent-before" // not sent, because this console start already had it
+  | "clash" // not sent, because a payload it can't run beside was sent
+  | "page-answers"; // not sent, because something already answers at its address
+
+export interface SequenceStep {
+  /** A copy, so the version and the vote match what was sent. */
+  item: CatalogItem;
+  status: StepStatus;
+  /** When sending began, 0 before. */
+  at: number;
+  /** What the person said about it here. Kept apart from votes, which may be from an earlier day. */
+  answer: Vote | null;
+  /** Output and failure reason. Only known to the page that sent it. */
+  operation?: Operation;
+}
+
+export type SequencePhase =
+  | { name: "review"; askRestart: boolean }
+  | { name: "running" }
+  | { name: "paused"; why: "failed" | "lost" | "loader" | "busy" | "stopped" | "returned"; stepId: string | null }
+  | { name: "done" };
+
+/** One preset being loaded, one payload at a time. */
+export interface Sequence {
+  preset: Preset;
+  steps: SequenceStep[];
+  phase: SequencePhase;
+}
+
 export interface AppState {
   route: Route;
   catalog: CatalogItem[];
@@ -55,6 +103,8 @@ export interface AppState {
   iconInstalled: boolean | null;
   /** The first-visit guide is open. Only ever set on the console. */
   welcome: boolean;
+  /** The preset the guide is reviewing, loading or reporting on. */
+  sequence: Sequence | null;
 }
 
 export interface Actions {
@@ -75,8 +125,20 @@ export interface Actions {
   dismissOperation(): void;
   /** Opens the guide again from the connection page. */
   openWelcome(): void;
-  /** Closes the guide and remembers that it was seen. */
+  /** Closes the guide, forgets its sequence and remembers that it was seen. */
   closeWelcome(): void;
+  /** Starts reviewing a preset. Does nothing when it can't be offered. */
+  openPreset(id: string): void;
+  /** Whether the console restarted since payloads were last sent from here. */
+  answerRestart(restarted: boolean): void;
+  startSequence(): void;
+  /** Sends nothing more. What was already sent can't be taken back. */
+  stopSequence(): void;
+  /** "retry" sends the paused step again, "continue" leaves it as it is. */
+  resumeSequence(choice: "continue" | "retry"): void;
+  /** Records the answer and sends it as a vote. Resolves like vote(). */
+  answerStep(payloadId: string, answer: Vote): Promise<string | null>;
+  closeSequence(): void;
 }
 
 export interface AppContext {
