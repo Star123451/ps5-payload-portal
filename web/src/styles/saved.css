@@ -1,0 +1,18 @@
+/* What only the saved view adds to the shared list and stage in browse.css. */
+
+.saved .summary {
+  min-height: 2.25rem;
+  padding: 0 var(--edge) var(--space-2);
+}
+
+/* Keep this query equal to TV_LAYOUT in dom.ts. */
+@media (min-width: 900px) and (min-aspect-ratio: 3/2) {
+  .saved .summary {
+    padding: 0 2rem 0.5rem;
+  }
+}
+
+/* Set apart from the safe actions, so a held arrow key doesn't land on it unnoticed. */
+.saved .stage-actions .btn:last-child {
+  margin-left: auto;
+}

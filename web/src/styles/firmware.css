@@ -1,0 +1,213 @@
+.fw-mark {
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
+}
+
+.fw-is-broken {
+  color: var(--madder);
+}
+
+/* Marigold and other focus fills are too light for madder. */
+.btn:focus .fw-is-broken {
+  color: inherit;
+}
+
+.fw-table {
+  --fw-line: 0.047rem;
+  --fw-number-width: 4.75rem;
+}
+
+.fw-table .fw-rows {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: var(--space-3);
+}
+
+.fw-table .fw-row {
+  display: grid;
+  grid-template-columns: var(--fw-number-width) minmax(0, 1fr);
+  column-gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+}
+
+.fw-table .fw-yours {
+  background: var(--shade);
+}
+
+.fw-table .fw-number {
+  display: block;
+  font-size: var(--text-lead);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-table .fw-owner {
+  display: block;
+}
+
+.fw-table .fw-answers {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.fw-table .fw-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-1);
+  min-height: calc(var(--text-lead) * 1.35);
+}
+
+.fw-table .fw-primary {
+  font-weight: 600;
+}
+
+.fw-table .fw-mark-untested + .fw-primary,
+.fw-table .fw-mark-unavailable + .fw-primary {
+  font-weight: 400;
+}
+
+.fw-table .fw-link {
+  margin: -0.6rem -0.5rem;
+  padding: 0.6rem 0.5rem;
+  border-radius: 0.25rem;
+  text-underline-offset: 0.2em;
+}
+
+.fw-table .fw-tally {
+  display: block;
+  width: calc(var(--fw-tally-width) * var(--fw-line));
+  max-width: 100%;
+  height: calc(28 * var(--fw-line));
+}
+
+.fw-table .btn {
+  margin-top: var(--space-3);
+}
+
+/* Full width, so arrow keys coming down from links on the right don't jump past it. */
+.fw-table .fw-fold {
+  width: 100%;
+}
+
+.fw-table .fw-empty {
+  display: flex;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--shade);
+}
+
+.fw-table .fw-empty .fw-mark {
+  width: 2rem;
+  height: 2rem;
+}
+
+.fw-table .fw-empty-title {
+  margin-bottom: 0.25rem;
+  font-size: var(--text-lead);
+  font-weight: 700;
+}
+
+.fw-table + .fw-voting {
+  margin-top: var(--space-4);
+}
+
+.fw-voting .fw-voting-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+}
+
+/* All three fit one line on a phone, so Withdraw appearing moves nothing. */
+.fw-voting .btn {
+  gap: 0.25rem;
+  padding-inline: 0.5rem;
+  flex: auto;
+  font-size: var(--text-body);
+}
+
+.fw-voting .btn[aria-pressed="true"] {
+  background: var(--wool);
+  color: var(--spruce);
+}
+
+.fw-voting .fw-check {
+  display: none;
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+}
+
+.fw-voting .btn[aria-pressed="true"] .fw-check {
+  display: block;
+}
+
+/* Holds two lines, so an answer or an error never moves what is below. */
+.fw-voting .fw-voting-message {
+  min-height: 2.7em;
+  margin-top: var(--space-2);
+}
+
+.fw-voting .fw-voting-message:not(.fw-is-broken) {
+  color: var(--lichen);
+}
+
+@media (min-width: 900px) and (min-aspect-ratio: 3/2) {
+  .fw-table {
+    --fw-line: 0.0625rem;
+    --fw-number-width: 6rem;
+  }
+
+  .fw-table .fw-row {
+    padding: 0.75rem 1.25rem;
+  }
+
+  .fw-table .fw-answers {
+    gap: 0.4rem;
+  }
+
+  /* Question and buttons share a line where they fit, as on the output screen, and stack in the details column. */
+  .fw-voting .fw-voting-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 2rem;
+  }
+
+  .fw-voting .fw-voting-buttons {
+    margin-top: 0;
+  }
+
+  .fw-voting .fw-voting-message {
+    margin-top: 0.75rem;
+  }
+
+  .fw-table .fw-link {
+    margin: -0.6rem -0.5rem -0.6rem auto;
+  }
+
+  .fw-voting .btn[aria-pressed="true"]:focus-visible {
+    background: var(--marigold);
+  }
+
+  .fw-voting .fw-voting-buttons {
+    gap: var(--space-2);
+  }
+
+  .fw-voting .btn {
+    gap: var(--space-1);
+    flex: none;
+    padding-inline: 1.7rem;
+    font-size: var(--text-lead);
+  }
+
+  .fw-table .fw-empty .fw-mark {
+    width: 3rem;
+    height: 3rem;
+  }
+}

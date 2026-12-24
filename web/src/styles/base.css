@@ -1,0 +1,234 @@
+:root {
+  --spruce: #14372f;
+  --baize: #235145;
+  --shade: #0b231e;
+  --wool: #f5efdf;
+  --lichen: #a9c5b8;
+  --marigold: #ffc43d;
+  --madder: #ff8d74;
+
+  --text-display: 2.25rem;
+  --text-title: 1.75rem;
+  --text-heading: 1.25rem;
+  --text-lead: 1.125rem;
+  --text-body: 1rem;
+
+  --space-1: 0.5rem;
+  --space-2: 0.75rem;
+  --space-3: 1rem;
+  --space-4: 1.5rem;
+  --space-5: 2.5rem;
+
+  --edge: 1.25rem;
+  --nav-height: 3.5rem;
+  --bar-height: 0rem;
+  --button: var(--baize);
+  --radius: 0.5rem;
+  --mono: ui-monospace, "SF Mono", Menlo, "Noto Sans Mono", "DejaVu Sans Mono", monospace;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html {
+  background: var(--spruce);
+  color: var(--wool);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font: 400 var(--text-body) / 1.35 "SST", "Avenir Next", "Segoe UI", "Noto Sans", system-ui, sans-serif;
+  overflow-wrap: break-word;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+ul,
+ol,
+dl,
+dd {
+  padding: 0;
+  list-style: none;
+}
+
+canvas {
+  display: block;
+}
+
+a {
+  color: inherit;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 0.1875rem solid var(--marigold);
+  outline-offset: 0.1875rem;
+}
+
+/* Headings take focus after a page change so screen readers start there; they aren't controls. */
+[tabindex="-1"]:focus {
+  outline: none;
+}
+
+.dim {
+  color: var(--lichen);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.glyph {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Put on any baize surface, so its buttons stay visible. */
+.on-baize {
+  --button: var(--spruce);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 3.25rem;
+  padding: 0.6rem 1.1rem;
+  border-radius: var(--radius);
+  background: var(--button);
+  font-size: var(--text-lead);
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  text-decoration: none;
+}
+
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  color: var(--lichen);
+  cursor: default;
+}
+
+.btn.primary {
+  background: var(--wool);
+  color: var(--spruce);
+}
+
+.btn.primary[aria-disabled="true"] {
+  opacity: 0.6;
+}
+
+/* TV and landscape desktop. Keep this query equal to TV_LAYOUT in dom.ts. */
+@media (min-width: 900px) and (min-aspect-ratio: 3/2) {
+  :root {
+    --text-display: 4.25rem;
+    --text-title: 3.25rem;
+    --text-heading: 2rem;
+    --text-lead: 1.75rem;
+    --text-body: 1.5rem;
+    --space-2: 1rem;
+    --space-3: 1.5rem;
+    --space-4: 2rem;
+    --space-5: 3rem;
+    --edge: 2.5rem;
+    --list-width: 34rem;
+    --cloth-width: 18rem;
+    --nav-height: 5rem;
+    --bar-height: 3.75rem;
+  }
+
+  /* The PS5 opens the page at 1540x700 CSS pixels, stretched over the TV: 104rem by 47rem, with 22px body text. */
+  html {
+    font-size: min(calc(100vw / 104), calc(100vh / 46));
+  }
+
+  body {
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  .btn {
+    min-height: 4rem;
+    padding: 0.7rem 1.7rem;
+    white-space: nowrap;
+  }
+
+  .btn.primary {
+    background: var(--button);
+    color: var(--wool);
+  }
+
+  /* Marigold means "Cross presses this" and nothing else. */
+  .btn:focus {
+    outline: 0.3rem solid var(--marigold);
+    outline-offset: 0.3rem;
+    background: var(--marigold);
+    color: var(--spruce);
+  }
+
+  :focus-visible {
+    outline-width: 0.4rem;
+    outline-offset: 0.3rem;
+  }
+}
+
+@media (hover: hover) {
+  .btn:not(:focus, :disabled, .primary):hover {
+    background: #2f6556;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

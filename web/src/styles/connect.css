@@ -1,0 +1,185 @@
+.connect {
+  display: flex;
+  flex-direction: column;
+}
+
+.connect-threads {
+  order: -1;
+  height: 7rem;
+  overflow: hidden;
+}
+
+.connect-threads svg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 384 / 1008;
+  margin-top: -125%;
+}
+
+.connect-threads path {
+  fill: none;
+  stroke: #cfc8b4;
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+.connect-threads path:nth-child(4n + 1),
+.connect-threads path:nth-child(4n + 2) {
+  stroke: #e9e2ce;
+}
+
+.connect-threads .connect-thread-taut,
+.connect-threads.is-ready .connect-thread-loose {
+  display: none;
+}
+
+.connect-threads.is-ready .connect-thread-taut {
+  display: inline;
+}
+
+.connect-main {
+  display: grid;
+  gap: var(--space-5);
+  align-content: start;
+  padding: var(--space-3) var(--edge) var(--space-5);
+}
+
+.connect-back.btn {
+  justify-self: start;
+  min-height: 2.75rem;
+  margin-left: -0.6rem;
+  margin-bottom: calc(var(--space-5) * -0.6);
+  padding: 0.3rem 0.8rem 0.3rem 0.4rem;
+  background: none;
+}
+
+.connect h1 {
+  font-size: var(--text-title);
+}
+
+.connect h2,
+.connect label {
+  font-size: var(--text-heading);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.connect-text {
+  max-width: 34em;
+  margin-top: var(--space-2);
+  font-size: var(--text-lead);
+}
+
+.connect-steps {
+  display: grid;
+  gap: 0.5rem;
+  margin: var(--space-3) 0 0;
+  padding-left: 1.5em;
+  font-size: var(--text-lead);
+  list-style: decimal;
+}
+
+.connect-steps li::marker {
+  font-weight: 800;
+}
+
+.connect-status .btn {
+  margin-top: var(--space-3);
+}
+
+.connect-field,
+.connect-icon {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+  max-width: 40rem;
+}
+
+.connect-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: 0.3rem;
+}
+
+.connect input {
+  width: 12rem;
+  min-height: 3.25rem;
+  padding: 0 1rem;
+  border: 0.125rem solid var(--lichen);
+  border-radius: var(--radius);
+  background: var(--shade);
+  font-size: var(--text-lead);
+}
+
+.connect input::placeholder {
+  color: var(--lichen);
+}
+
+.connect-error {
+  color: var(--madder);
+  font-weight: 600;
+}
+
+.connect-error:empty {
+  display: none;
+}
+
+@media (min-width: 900px) and (min-aspect-ratio: 3/2) {
+  .connect {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) var(--cloth-width);
+    height: 100%;
+  }
+
+  .connect-threads {
+    order: 0;
+    height: 100%;
+  }
+
+  .connect-threads svg {
+    height: 100%;
+    aspect-ratio: auto;
+    margin: 0;
+  }
+
+  .connect-main {
+    gap: 2rem;
+    align-content: safe center;
+    padding: 1.25rem var(--edge) 1.75rem;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .connect-back.btn {
+    min-height: 3.25rem;
+    margin: 0 0 -1rem -1rem;
+    padding: 0.4rem 1.2rem 0.4rem 0.8rem;
+    font-size: var(--text-body);
+  }
+
+  .connect-back.btn:focus {
+    background: var(--marigold);
+  }
+
+  .connect-field,
+  .connect-icon {
+    max-width: 52rem;
+  }
+
+  .connect-row {
+    gap: 1.4rem;
+  }
+
+  .connect input {
+    width: 18rem;
+    min-height: 4rem;
+  }
+
+  .connect input:focus {
+    border-color: var(--marigold);
+    outline: 0.3rem solid var(--marigold);
+    outline-offset: 0;
+  }
+}

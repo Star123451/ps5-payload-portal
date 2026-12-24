@@ -1,0 +1,288 @@
+/**
+ * Local stand-in for elfldr plus the portal's saver and icon helpers, so the web app can be
+ * exercised without a PS5. Speaks the same GET /?uri= protocol and the same log lines.
+ *
+ * Usage: bun tools/mock-loader.ts [--port N] [--slow] [--fail] [--files DIR]
+ */
+import { createHash } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+
+export interface PayloadOutput {
+  /** Written in place of the payload's raw bytes, so the output panel shows text. */
+  text: string;
+  /** Leaves the stream open, as a server payload does. */
+  keepsRunning: boolean;
+}
+
+export interface MockOptions {
+  /** Defaults to 9021, the elfldr port. Use 0 for a random free port. */
+  port?: number;
+  /** Delay each streamed chunk by 50 ms, to exercise progress and cancel paths. */
+  slow?: boolean;
+  /** Answer every non-helper payload with a fetch error, as a failing elfldr would. */
+  fail?: boolean;
+  /** Files served from /p/<name>, standing in for the portal's hosted payloads. */
+  files?: Record<string, Uint8Array>;
+  /** Replaces a run's raw output with custom text, keyed by the payload file name (e.g. "hello.elf"). */
+  output?: (fileName: string) => PayloadOutput | undefined;
+}
+
+export interface Mock {
+  port: number;
+  stop(): void;
+}
+
+interface Saved {
+  id: string;
+  version: string;
+  sha256: string;
+  bytes: Uint8Array;
+}
+
+interface Sink {
+  /** Returns false once the client has gone, so producers can stop early. */
+  write(chunk: string | Uint8Array): boolean;
+  close(): void;
+}
+
+const NAME = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
+const SHA256 = /^[0-9a-f]{64}$/;
+const MAX_ID = 64;
+const MAX_VERSION = 32;
+const MAX_SIZE = 256 * 1024 * 1024;
+const CONNECTION_TEST = "file:/payload-portal-connection-test";
+const CHUNK = 7;
+
+function sleep(ms: number): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  setTimeout(resolve, ms);
+  return promise;
+}
+
+function text(body: string): Response {
+  return new Response(body, { headers: { "content-type": "text/plain; charset=utf-8" } });
+}
+
+/** Streams a task's output. The task runs without being awaited, so the body starts at once. */
+function streamed(task: (sink: Sink) => Promise<void>): Response {
+  const encoder = new TextEncoder();
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const sink: Sink = {
+        write(chunk) {
+          if (cancelled) return false;
+          controller.enqueue(typeof chunk === "string" ? encoder.encode(chunk) : chunk);
+          return true;
+        },
+        close() {
+          if (!cancelled) controller.close();
+        },
+      };
+      task(sink).catch((error) => console.error(error));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  return new Response(body, { headers: { "content-type": "text/plain; charset=utf-8" } });
+}
+
+export function createMock(options: MockOptions = {}): Mock {
+  const files = options.files ?? {};
+  const saved = new Map<string, Saved>();
+  const slowMs = options.slow ? 50 : 0;
+
+  /** Streams bytes in small chunks so UTF-8 and NUL bytes can split across reads. */
+  async function emit(bytes: Uint8Array, sink: Sink): Promise<boolean> {
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      if (slowMs) await sleep(slowMs);
+      if (!sink.write(bytes.subarray(i, i + CHUNK))) return false;
+    }
+    return true;
+  }
+
+  function savedKeyFor(id: string): string | undefined {
+    for (const key of saved.keys()) if (key.startsWith(`${id}@`)) return key;
+    return undefined;
+  }
+
+  async function saver(argv: string[], sink: Sink): Promise<void> {
+    const fail = (message: string) => sink.write(`[saver] ERROR: ${message} (0x00000000)\n`);
+    const [command, id, version, sha256, url] = argv;
+
+    if (command === "save") {
+      if (!id || id.length > MAX_ID || !NAME.test(id)) return void fail("invalid id");
+      if (!version || version.length > MAX_VERSION || !NAME.test(version)) {
+        return void fail("invalid version");
+      }
+      if (!sha256 || !SHA256.test(sha256)) return void fail("invalid sha256");
+      const response = await fetch(url ?? "").catch(() => null);
+      if (!response?.ok) return void fail("not saved");
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (bytes.length > MAX_SIZE) return void fail("not saved");
+      for (const pct of [25, 50, 75, 100]) sink.write(`[saver] downloaded ${pct}%\n`);
+      const got = createHash("sha256").update(bytes).digest("hex");
+      if (got !== sha256) {
+        sink.write(`[saver] ERROR: hash mismatch, got ${got}\n`);
+        return;
+      }
+      // Only the newest version of each id is kept, matching the real saver.
+      const previous = savedKeyFor(id);
+      if (previous) saved.delete(previous);
+      saved.set(`${id}@${version}`, { id, version, sha256, bytes });
+      sink.write(`[saver] OK: saved ${id} ${version}\n`);
+      return;
+    }
+
+    if (command === "list") {
+      for (const item of saved.values()) {
+        sink.write(`[saver] item ${item.id} ${item.version} ${item.sha256} ${item.bytes.length}\n`);
+      }
+      sink.write("[saver] OK: listed\n");
+      return;
+    }
+
+    if (command === "delete") {
+      const key = id ? savedKeyFor(id) : undefined;
+      if (!key) return void fail("not saved");
+      saved.delete(key);
+      sink.write(`[saver] OK: deleted ${id}\n`);
+      return;
+    }
+
+    sink.write(`[saver] ERROR: expected save, list or delete (${argv.length})\n`);
+  }
+
+  function icon(argv: string[], sink: Sink): void {
+    const [command] = argv;
+    if (command === "install") {
+      sink.write("[icon] step: write files\n");
+      sink.write("[icon] OK: install accepted\n");
+    } else if (command === "remove") {
+      sink.write("[icon] OK: icon removed\n");
+    } else {
+      sink.write("[icon] ERROR: expected 'install' or 'remove'\n");
+    }
+  }
+
+  function launch(uri: string): Response {
+    if (uri === CONNECTION_TEST) return text("[elfldr.elf] Error reading HTTP payload\n");
+
+    let payload: URL;
+    try {
+      payload = new URL(uri);
+    } catch {
+      return text("[elfldr.elf] Error reading HTTP payload\n");
+    }
+
+    const name = payload.pathname.split("/").pop() ?? "";
+    const args = payload.searchParams.get("args") ?? "";
+
+    if (payload.protocol === "file:") {
+      const item = saved.get(name.replace(/\.elf$/, ""));
+      if (!item) return text("[elfldr.elf] Error reading file payload\n");
+      return streamed(async (sink) => {
+        if (!sink.write(`[mock] ${name} args: ${args}\n`)) return;
+        const shown = options.output?.(name);
+        if (shown) {
+          if (!sink.write(shown.text)) return;
+          if (!shown.keepsRunning) sink.close();
+          return;
+        }
+        await emit(item.bytes, sink);
+        sink.close();
+      });
+    }
+
+    const argv = args.split(" ").filter(Boolean);
+    if (name === "saver.elf") {
+      return streamed(async (sink) => {
+        await saver(argv, sink);
+        sink.close();
+      });
+    }
+    if (name === "icon.elf") {
+      return streamed(async (sink) => {
+        icon(argv, sink);
+        sink.close();
+      });
+    }
+
+    if (options.fail) return text("[elfldr.elf] Error fetching payload\n");
+
+    return streamed(async (sink) => {
+      const response = await fetch(uri).catch(() => null);
+      if (!response?.ok) {
+        sink.write("[elfldr.elf] Error fetching payload\n");
+        sink.close();
+        return;
+      }
+      if (!sink.write(`[mock] ${name} args: ${args}\n`)) return;
+      const shown = options.output?.(name);
+      if (shown) {
+        // The payload's bytes are not shown, so release the download instead of reading it.
+        await response.body?.cancel();
+        if (!sink.write(shown.text)) return;
+        if (!shown.keepsRunning) sink.close();
+        return;
+      }
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (!(await emit(bytes, sink))) return;
+      // Names containing "server" model payloads that keep running, so the connection stays open.
+      if (!name.includes("server")) sink.close();
+    });
+  }
+
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: options.port ?? 9021,
+    fetch(request) {
+      const url = new URL(request.url);
+      if (url.pathname === "/" && url.searchParams.has("uri")) {
+        return launch(url.searchParams.get("uri") ?? "");
+      }
+      if (url.pathname.startsWith("/p/")) {
+        const bytes = files[url.pathname.slice("/p/".length)];
+        return bytes ? new Response(bytes) : new Response("not found", { status: 404 });
+      }
+      return new Response("not found", { status: 404 });
+    },
+  });
+
+  return {
+    port: server.port ?? 0,
+    stop() {
+      server.stop(true);
+    },
+  };
+}
+
+if (import.meta.main) {
+  const { values } = parseArgs({
+    args: process.argv.slice(2),
+    options: {
+      port: { type: "string" },
+      slow: { type: "boolean", default: false },
+      fail: { type: "boolean", default: false },
+      files: { type: "string" },
+    },
+  });
+
+  const files: Record<string, Uint8Array> = {};
+  if (values.files) {
+    for (const name of await readdir(values.files)) {
+      files[name] = new Uint8Array(await readFile(join(values.files, name)));
+    }
+  }
+
+  const mock = createMock({
+    port: values.port === undefined ? undefined : Number(values.port),
+    slow: values.slow,
+    fail: values.fail,
+    files,
+  });
+  console.log(`mock elfldr listening on 127.0.0.1:${mock.port}`);
+}

@@ -1,0 +1,478 @@
+/* The list and its stage, used by both the browse and saved views. */
+
+.list-stage .rail-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--edge) 0;
+}
+
+.list-stage .brand {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.list-stage .places {
+  display: flex;
+}
+
+.list-stage .place,
+.list-stage .filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border-radius: var(--radius);
+  color: var(--lichen);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.list-stage .place:last-child {
+  margin-right: -0.75rem;
+}
+
+/* A background line rather than an underline, which would break between a filter and its count. */
+.list-stage [aria-current].place,
+.list-stage [aria-current].filter {
+  color: var(--wool);
+  font-weight: 700;
+  background: linear-gradient(currentColor, currentColor) center bottom 0.3rem / calc(100% - 1.5rem) 0.18em no-repeat;
+}
+
+.list-stage .filters {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 0 calc(var(--edge) - 0.75rem) var(--space-2);
+}
+
+.list-stage .count {
+  font-weight: 400;
+  color: var(--lichen);
+}
+
+.list-stage .row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 4.25rem;
+  padding: 0.5rem var(--edge);
+}
+
+.list-stage .swatch {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.2rem;
+}
+
+.list-stage .row-text {
+  display: grid;
+  min-width: 0;
+}
+
+.list-stage .row-name {
+  overflow: hidden;
+  font-size: var(--text-lead);
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-stage .row-status {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  min-height: 1.3em;
+  line-height: 1.25;
+  color: var(--lichen);
+}
+
+.list-stage .row-mark,
+.list-stage .answer-mark {
+  display: flex;
+}
+
+.list-stage .row-mark:empty {
+  display: none;
+}
+
+.list-stage .stage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.list-stage .stage-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  color: var(--lichen);
+}
+
+.list-stage .stage-note {
+  padding-left: var(--space-2);
+  border-left: 0.25rem solid var(--lichen);
+}
+
+.list-stage .answer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.list-stage .answer-mark {
+  font-size: 2.25rem;
+}
+
+.list-stage .answer-primary {
+  font-size: var(--text-heading);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.list-stage .answer-source {
+  color: var(--lichen);
+}
+
+.list-stage .list-message {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--edge);
+}
+
+.list-stage .list-message h1 {
+  font-size: var(--text-title);
+}
+
+/* Phones and narrow windows: the tapped row grows into the stage in place. */
+@media not all and (min-width: 900px), not all and (min-aspect-ratio: 3/2) {
+  .list-stage .tongue {
+    display: none;
+  }
+
+  /* The margin clears the status bar, which floats over the bottom of the page. */
+  .list-stage .on {
+    background: var(--baize);
+    scroll-margin-bottom: 4.5rem;
+  }
+
+  .list-stage .on .row {
+    padding-block: var(--space-3) 0.25rem;
+  }
+
+  .list-stage .on .row-name {
+    overflow: visible;
+    font-size: 1.625rem;
+    font-weight: 800;
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+    white-space: normal;
+  }
+
+  .list-stage .on .swatch,
+  .list-stage .on .row-status,
+  .list-stage .rows .stage-name {
+    display: none;
+  }
+
+  .list-stage .rows .stage {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .list-stage .stage-body {
+    display: grid;
+    gap: var(--space-3);
+    padding: 0 var(--edge) var(--space-3);
+  }
+
+  .list-stage .stage-description {
+    order: -1;
+  }
+
+  .list-stage .stage-cloth {
+    order: -1;
+    width: 100%;
+    height: 4.5rem;
+    margin: 0.75rem 0 var(--space-3);
+  }
+
+  .list-stage .stage-actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .list-stage .stage-actions .primary {
+    flex-basis: 100%;
+  }
+}
+
+/* Keep this query equal to TV_LAYOUT in dom.ts. */
+@media (min-width: 900px) and (min-aspect-ratio: 3/2) {
+  .list-stage {
+    --line: 0.3rem;
+    --bend: 1.25rem;
+    --row: 5rem;
+    --outline: var(--baize);
+    position: relative;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  /* Whole pixels keep the bends and the straight line in register at every screen size. */
+  @supports (width: round(1px, 1px)) {
+    .list-stage {
+      --line: round(0.3rem, 1px);
+      --bend: round(1.25rem, 1px);
+      --row: round(5rem, 1px);
+      --list-width: round(34rem, 1px);
+    }
+  }
+  /* While a row has focus, one marigold line runs around the row and down the edge of the stage. */
+  .list-stage:has(.row:focus) {
+    --outline: var(--marigold);
+  }
+
+  .list-stage .rail {
+    position: absolute;
+    inset: 0 auto 0 0;
+    display: flex;
+    flex-direction: column;
+    width: var(--list-width);
+  }
+
+  .list-stage .rail::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 auto;
+    /* A border, because borders and backgrounds round to pixels differently and the bends are borders. */
+    border-right: var(--line) solid var(--outline);
+  }
+
+  .list-stage .rail-top {
+    padding: 1rem 1.25rem 0.25rem 2rem;
+  }
+
+  .list-stage .brand {
+    font-size: 2rem;
+  }
+
+  .list-stage .place,
+  .list-stage .filter {
+    min-height: 2.5rem;
+  }
+
+  .list-stage .place:last-child {
+    margin: 0;
+  }
+
+  .list-stage .place:focus,
+  .list-stage .filter:focus {
+    outline: none;
+    background: var(--marigold);
+    color: var(--spruce);
+  }
+
+  .list-stage .filter:focus .count {
+    color: inherit;
+  }
+
+  .list-stage .filters {
+    padding: 0 1.25rem 0.5rem;
+  }
+
+  .list-stage .scroller {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .list-stage .scroller::-webkit-scrollbar {
+    display: none;
+  }
+
+  .list-stage .rows {
+    position: relative;
+    padding-block: var(--bend);
+  }
+
+  /* Keeps the next row in sight, so the list always shows where it goes. */
+  .list-stage .rows > li:not(.tongue) {
+    position: relative;
+    scroll-margin-block: calc(var(--row) * 1.4);
+  }
+
+  .list-stage .row {
+    height: var(--row);
+    padding: 0 2rem;
+  }
+
+  .list-stage .row:focus {
+    outline: none;
+  }
+
+  .list-stage .swatch {
+    width: 3.75rem;
+    height: 3.75rem;
+  }
+
+  .list-stage .on .row-name {
+    font-weight: 800;
+  }
+
+  .list-stage .on .row-status {
+    color: var(--wool);
+  }
+
+  .list-stage .tongue {
+    position: absolute;
+    top: 0;
+    left: 1rem;
+    right: 0;
+    height: var(--row);
+    border: var(--line) solid var(--outline);
+    border-right: 0;
+    border-radius: 1rem 0 0 1rem;
+    background: var(--baize);
+    transition: transform 0.12s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  /* The two inner corners where the row opens into the stage. */
+  .list-stage .tongue i {
+    position: absolute;
+    right: 0;
+    width: var(--bend);
+    height: var(--bend);
+    background: var(--baize);
+  }
+
+  .list-stage .tongue i::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 0 solid var(--outline);
+    border-right-width: var(--line);
+    background: var(--spruce);
+  }
+
+  .list-stage .tongue i:first-child {
+    bottom: 100%;
+  }
+
+  .list-stage .tongue i:first-child::before {
+    border-bottom-width: var(--line);
+    border-bottom-right-radius: var(--bend);
+  }
+
+  .list-stage .tongue i:last-child {
+    top: 100%;
+  }
+
+  .list-stage .tongue i:last-child::before {
+    border-top-width: var(--line);
+    border-top-right-radius: var(--bend);
+  }
+
+  .list-stage .stage,
+  .list-stage .list-message {
+    position: absolute;
+    inset: 0 0 0 var(--list-width);
+    background: var(--baize);
+  }
+
+  .list-stage .stage-body {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+    padding: 1.5rem calc(var(--cloth-width) + 2.5rem) 1.75rem 3rem;
+  }
+
+  /* Nothing shrinks on its own; stage-body.ts shortens the texts so the buttons stay on screen. */
+  .list-stage .stage-body > * {
+    flex-shrink: 0;
+  }
+
+  .list-stage .stage-cloth {
+    position: absolute;
+    inset: 0 0 auto auto;
+    width: var(--cloth-width);
+    height: 100%;
+  }
+
+  .list-stage .stage-name {
+    margin: 1rem 0 1rem -0.04em;
+    font-size: var(--text-display);
+    line-height: 0.98;
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+  }
+
+  .list-stage .stage-name.long {
+    font-size: var(--text-title);
+  }
+
+  .list-stage .stage-description {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: var(--text-lead);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--description-lines, 4);
+  }
+
+  .list-stage .stage-note {
+    display: -webkit-box;
+    overflow: hidden;
+    margin-top: 1rem;
+    padding-left: 1.25rem;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--note-lines, 4);
+  }
+
+  .list-stage .answer {
+    gap: 1.5rem;
+    margin-top: auto;
+    padding-block: 1.25rem 1.5rem;
+  }
+
+  .list-stage .answer-mark {
+    font-size: 4rem;
+  }
+
+  .list-stage .answer[hidden] + .stage-actions {
+    margin-top: auto;
+  }
+
+  .list-stage .stage-actions {
+    gap: 1.25rem;
+  }
+
+  .list-stage .list-message {
+    align-content: center;
+    padding: 3rem;
+  }
+
+  .list-stage .list-message p {
+    max-width: 32em;
+    font-size: var(--text-lead);
+  }
+}
+
+@media (hover: hover) {
+  .list-stage .place:hover:not(:focus),
+  .list-stage .filter:hover:not(:focus),
+  .list-stage li:not(.on) > .row:hover .row-name {
+    color: var(--wool);
+    text-decoration: underline;
+    text-underline-offset: 0.35em;
+  }
+}
