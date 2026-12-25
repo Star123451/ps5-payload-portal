@@ -1,0 +1,17 @@
+{
+  "id": "nexhen",
+  "name": "nexHEN",
+  "description": "Homebrew enabler with a toolbox for payloads, plugins, packages, cheats and game patches.",
+  "category": "system",
+  "source": "https://github.com/ItsJokerZz/nexHEN",
+  "license": "GPL-3.0",
+  "asset": "nexHEN-PS5\\.elf",
+  "notes": "Core HEN features such as fake package support need kstuff.",
+  "release": {
+    "version": "v1.50",
+    "url": "https://github.com/ItsJokerZz/nexHEN/releases/download/v1.50/nexHEN-PS5.elf",
+    "size": 2338304,
+    "sha256": "90696a2dbda2ba57f0bdc970d88da053cec2b0da5e3f30972ebf9c6ad87caf04"
+  },
+  "firmware": []
+}
