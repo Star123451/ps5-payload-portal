@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- A woven diamond, kept inside the middle 80% because the console crops and rounds the corners. -->
+  <rect width="512" height="512" fill="#0b231e"/>
+  <g fill="#235145">
+    <rect x="-18" y="-39" width="548" height="38" rx="9"/>
+    <rect x="-18" y="7" width="548" height="38" rx="9"/>
+    <rect x="-18" y="53" width="248.5" height="38" rx="9"/>
+    <rect x="281.5" y="53" width="248.5" height="38" rx="9"/>
+    <rect x="-18" y="99" width="202.5" height="38" rx="9"/>
+    <rect x="327.5" y="99" width="202.5" height="38" rx="9"/>
+    <rect x="-18" y="145" width="156.5" height="38" rx="9"/>
+    <rect x="373.5" y="145" width="156.5" height="38" rx="9"/>
+    <rect x="-18" y="191" width="110.5" height="38" rx="9"/>
+    <rect x="419.5" y="191" width="110.5" height="38" rx="9"/>
+    <rect x="-18" y="237" width="64.5" height="38" rx="9"/>
+    <rect x="465.5" y="237" width="64.5" height="38" rx="9"/>
+    <rect x="-18" y="283" width="110.5" height="38" rx="9"/>
+    <rect x="419.5" y="283" width="110.5" height="38" rx="9"/>
+    <rect x="-18" y="329" width="156.5" height="38" rx="9"/>
+    <rect x="373.5" y="329" width="156.5" height="38" rx="9"/>
+    <rect x="-18" y="375" width="202.5" height="38" rx="9"/>
+    <rect x="327.5" y="375" width="202.5" height="38" rx="9"/>
+    <rect x="-18" y="421" width="248.5" height="38" rx="9"/>
+    <rect x="281.5" y="421" width="248.5" height="38" rx="9"/>
+    <rect x="-18" y="467" width="548" height="38" rx="9"/>
+    <rect x="-18" y="513" width="548" height="38" rx="9"/>
+  </g>
+  <g fill="#f5efdf">
+    <rect x="235.5" y="53" width="41" height="38" rx="9"/>
+    <rect x="189.5" y="99" width="133" height="38" rx="9"/>
+    <rect x="143.5" y="145" width="87" height="38" rx="9"/>
+    <rect x="281.5" y="145" width="87" height="38" rx="9"/>
+    <rect x="97.5" y="191" width="87" height="38" rx="9"/>
+    <rect x="327.5" y="191" width="87" height="38" rx="9"/>
+    <rect x="51.5" y="237" width="87" height="38" rx="9"/>
+    <rect x="373.5" y="237" width="87" height="38" rx="9"/>
+    <rect x="97.5" y="283" width="87" height="38" rx="9"/>
+    <rect x="327.5" y="283" width="87" height="38" rx="9"/>
+    <rect x="143.5" y="329" width="87" height="38" rx="9"/>
+    <rect x="281.5" y="329" width="87" height="38" rx="9"/>
+    <rect x="189.5" y="375" width="133" height="38" rx="9"/>
+    <rect x="235.5" y="421" width="41" height="38" rx="9"/>
+  </g>
+  <g fill="#B93A26">
+    <rect x="235.5" y="145" width="41" height="38" rx="9"/>
+    <rect x="189.5" y="191" width="133" height="38" rx="9"/>
+    <rect x="143.5" y="237" width="87" height="38" rx="9"/>
+    <rect x="281.5" y="237" width="87" height="38" rx="9"/>
+    <rect x="189.5" y="283" width="133" height="38" rx="9"/>
+    <rect x="235.5" y="329" width="41" height="38" rx="9"/>
+  </g>
+  <g fill="#E0A548">
+    <rect x="235.5" y="237" width="41" height="38" rx="9"/>
+  </g>
+</svg>
